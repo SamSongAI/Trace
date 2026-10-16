@@ -3,6 +3,42 @@ import XCTest
 @testable import Trace
 
 final class DailyNoteWriterTests: XCTestCase {
+    func testEveryModeAndPresetWritesMarkdownWithoutHTMLOrStylesheets() throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let date = makeDate(year: 2026, month: 10, day: 16, hour: 12, minute: 30)
+        let text = "**正文**\n![image](assets/picture.png)\n[链接](https://example.com)"
+        let thread = ThreadConfig(name: "主题", targetFile: "主题.md", order: 0)
+
+        for mode in [NoteWriteMode.dimension, .thread] {
+            for preset in DailyEntryThemePreset.allCases {
+                let directory = tempDir.appendingPathComponent("\(mode.rawValue)-\(preset.rawValue)", isDirectory: true)
+                var settings = TestSettings(vaultPath: directory.path, dailyFolderName: "Daily", dailyFileDateFormat: "yyyy-MM-dd")
+                settings.noteWriteMode = mode
+                settings.dailyEntryThemePreset = preset
+                let writer = DailyNoteWriter(settings: settings)
+
+                try writer.save(text: text, to: .note, thread: thread, now: date)
+
+                let fileURL = mode == .dimension
+                    ? try writer.dailyNoteFileURL(for: date)
+                    : directory.appendingPathComponent("主题.md")
+                let content = try String(contentsOf: fileURL, encoding: .utf8)
+                XCTAssertEqual(fileURL.pathExtension, "md")
+                XCTAssertTrue(content.contains("![image](assets/picture.png)"))
+                XCTAssertTrue(content.contains("[链接](https://example.com)"))
+                XCTAssertTrue(content.contains(timestamp(from: date)))
+                XCTAssertFalse(content.contains("<"))
+                let files = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil)!
+                    .compactMap { $0 as? URL }
+                    .filter { !$0.hasDirectoryPath }
+                XCTAssertEqual(files.map(\.pathExtension), ["md"])
+            }
+        }
+    }
+
     func testSaveThrowsWhenVaultPathMissing() {
         let settings = TestSettings(vaultPath: "", dailyFolderName: "Daily", dailyFileDateFormat: "yyyy-MM-dd")
         let writer = DailyNoteWriter(settings: settings)

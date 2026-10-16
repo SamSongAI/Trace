@@ -125,6 +125,18 @@ Trace 写入本地 `.md` 文件，天然适配 Obsidian。关键是让 Trace 的
 
 系统要求：Windows 10 或更新版本。
 
+### 历史 HTML 日记迁移
+
+Trace 仅将日记和线程保存为 `.md`。旧版生成的 HTML 日记可用 Python 3 迁移，正文、时间、图片引用和分区会保留。先退出 Trace，再运行预览：
+
+```bash
+python3 scripts/migrate_html_notes.py "/path/to/笔记库/Daily"
+```
+
+确认预览后，添加 `--apply --backup-dir "/path/to/笔记库/Archive/Trace迁移备份"` 执行。备份目录必须为新目录，且位于日记目录之外。原 HTML 会移入备份目录，已有同名 `.md` 时停止，不覆盖。`--clean-inline` 可同时清理旧版 Trace/FlashNote 在 Markdown 中生成的 HTML 时间与隐藏样式标记。其他来源的 HTML 文件保持原样。
+
+迁移工具测试：`python3 -m unittest discover -s scripts/tests -v`。
+
 ## 6. 起源
 
 Trace 的前身是 [ObsidianFlashNote](https://github.com/SamSongAI/ObsidianFlashNote)——一个 Hammerspoon Lua 脚本。验证了"不离开当前应用就能捕获想法"这个概念后，用 SwiftUI 从零重写为原生 macOS 应用。
