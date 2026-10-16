@@ -240,7 +240,17 @@ final class DailyNoteWriter {
             return nil
         }
 
-        let insertionIndex = latestTimestampRange.upperBound
+        // Continuations share the first entry and follow its timestamp with a
+        // divider. Advance through them so a third save follows the second.
+        var insertionIndex = latestTimestampRange.upperBound
+        while content[insertionIndex..<sectionBodyRange.upperBound].hasPrefix("\n---\n") {
+            let continuationStart = content.index(insertionIndex, offsetBy: "\n---\n".count)
+            guard let continuationTimestamp = content[continuationStart..<sectionBodyRange.upperBound].range(
+                of: #"(?m)^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$"#,
+                options: .regularExpression
+            ) else { break }
+            insertionIndex = continuationTimestamp.upperBound
+        }
         let appendedChunk = "\n---\n\(text)\n\(timestamp(for: date))"
 
         var mutableContent = content

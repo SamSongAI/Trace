@@ -228,6 +228,28 @@ final class DailyNoteWriterTests: XCTestCase {
         XCTAssertFalse(content.contains("[!"))
     }
 
+    func testRepeatedPlainTextAppendKeepsContinuationOrderAndOlderEntries() throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let date = makeDate(year: 2026, month: 10, day: 16, hour: 9, minute: 0)
+        var settings = TestSettings(vaultPath: tempDir.path, dailyFolderName: "Daily", dailyFileDateFormat: "yyyy-MM-dd")
+        settings.dailyEntryThemePreset = .plainTextTimestamp
+        let writer = DailyNoteWriter(settings: settings)
+        try writer.save(text: "older note", to: .note, now: date)
+        try writer.save(text: "latest note", to: .note, now: date.addingTimeInterval(60))
+        try writer.save(text: "first continuation", to: .note, mode: .appendToLatestEntry, now: date.addingTimeInterval(120))
+        try writer.save(text: "second continuation", to: .note, mode: .appendToLatestEntry, now: date.addingTimeInterval(180))
+
+        let fileURL = try writer.dailyNoteFileURL(for: date)
+        let content = try String(contentsOf: fileURL, encoding: .utf8)
+        let expected = "latest note\n\(timestamp(from: date.addingTimeInterval(60)))\n---\nfirst continuation\n\(timestamp(from: date.addingTimeInterval(120)))\n---\nsecond continuation\n\(timestamp(from: date.addingTimeInterval(180)))"
+        let continuedEntry = try XCTUnwrap(content.range(of: expected), content)
+        let olderEntry = try XCTUnwrap(content.range(of: "older note\n\(timestamp(from: date))"))
+        XCTAssertLessThan(continuedEntry.upperBound, olderEntry.lowerBound)
+    }
+
     func testAppendInMarkdownQuoteModeTargetsLatestQuoteBlock() throws {
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)

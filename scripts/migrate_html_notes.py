@@ -70,6 +70,18 @@ def plain_text(node):
     return "".join(plain_text(child) for child in node.children)
 
 
+def render_children(node):
+    block_tags = {"p", "div", "ul", "ol", "pre", "blockquote", "hr", "time", "h1", "h2", "h3", "h4", "h5", "h6"}
+    output = []
+    for index, child in enumerate(node.children):
+        if isinstance(child, str) and not child.strip():
+            neighbors = node.children[max(0, index - 1):index] + node.children[index + 1:index + 2]
+            if any(isinstance(neighbor, Element) and neighbor.tag in block_tags for neighbor in neighbors):
+                continue
+        output.append(render(child))
+    return "".join(output)
+
+
 def render(node):
     if isinstance(node, str):
         return node
@@ -104,10 +116,7 @@ def render(node):
         return "\n"
     if tag == "hr":
         return "\n\n---\n\n"
-    body = "".join(
-        render(child) for child in node.children
-        if not (tag in {"div", "blockquote", "li"} and isinstance(child, str) and not child.strip())
-    )
+    body = render_children(node)
     if tag in {"strong", "b"}:
         return f"**{body}**"
     if tag in {"em", "i"}:
@@ -155,7 +164,7 @@ def convert_html(source):
             if not times or any(not plain_text(time).strip() for time in times):
                 raise ValueError("笔记缺少时间，原文件保持不变")
             # Keep every timestamp, including multiple chunks in an appended card.
-            entries.append("".join(render(child) for child in card.children if not isinstance(child, str) or child.strip()).strip())
+            entries.append(render_children(card).strip())
             entry_count += 1
         # HTML appended cards at the bottom; the Markdown writer appends to the
         # first entry. Put the newest card first so continuation stays correct.

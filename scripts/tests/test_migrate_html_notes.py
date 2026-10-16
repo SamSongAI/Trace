@@ -65,6 +65,12 @@ class ConversionTests(unittest.TestCase):
         flashnote = legacy.replace("trace-", "flashnote-")
         self.assertEqual(migration.clean_legacy_spans(flashnote), '> 正文\r\n> 2026-10-16 12:30\r\n')
 
+    def test_keeps_spaces_between_inline_elements_in_lists_and_wrappers(self):
+        source = document(section(card('<ul><li><strong>第一项</strong> <em>说明</em></li></ul><div><strong>两个</strong> <strong>词语</strong></div>')))
+        result, _ = migration.convert_html(source)
+        self.assertIn("- **第一项** *说明*", result)
+        self.assertIn("**两个** **词语**", result)
+
 
 class FileMigrationTests(unittest.TestCase):
     def setUp(self):
