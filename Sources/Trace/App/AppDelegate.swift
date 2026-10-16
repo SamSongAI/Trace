@@ -139,8 +139,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let window = NSWindow(contentViewController: hostingController)
             window.title = "Trace Settings"
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-            window.setContentSize(NSSize(width: 760, height: 760))
-            window.minSize = NSSize(width: 520, height: 480)
+            window.setContentSize(NSSize(width: 960, height: 720))
+            window.contentMinSize = NSSize(width: 860, height: 620)
             window.isReleasedWhenClosed = false
             window.center()
             settingsWindowController = NSWindowController(window: window)

@@ -54,13 +54,48 @@ struct TraceSettingsButtonStyle: PrimitiveButtonStyle {
     }
 }
 
+struct TraceSettingsNavigationButton: View {
+    let title: String
+    let icon: String
+    let isSelected: Bool
+    let palette: TraceTheme.SettingsPalette
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: icon)
+                    .frame(width: 18)
+                Text(title)
+                Spacer(minLength: 0)
+            }
+            .font(.system(size: 13, weight: .medium))
+            .padding(.horizontal, 12)
+        }
+        .foregroundStyle(isSelected ? palette.primaryButtonText : palette.sectionTitle)
+        .buttonStyle(LuminareSurfaceButtonStyle())
+        .luminareSurfaceStyle(palette.navigationComponentSurface(isSelected: isSelected))
+        .luminareCornerRadius(9)
+        .luminareMinHeight(38)
+        .frame(height: 38)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
 private extension TraceTheme.SettingsPalette {
+    func navigationComponentSurface(isSelected: Bool) -> LuminareSurfaceStyle {
+        if isSelected {
+            return primaryComponentSurface
+        }
+        return surface(normal: .clear, hovering: chipBackground, pressed: chipBackground)
+    }
+
     var componentSurface: LuminareSurfaceStyle {
         surface(normal: cardBackground, hovering: cardBackground, pressed: cardBackground, border: cardBorder)
     }
 
     var primaryComponentSurface: LuminareSurfaceStyle {
-        surface(normal: accentStrong, hovering: accent, pressed: accentStrong.opacity(0.8))
+        surface(normal: accentStrong, hovering: primaryButtonHoverBackground, pressed: primaryButtonHoverBackground.opacity(0.9))
     }
 
     var secondaryComponentSurface: LuminareSurfaceStyle {

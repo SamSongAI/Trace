@@ -74,7 +74,7 @@ struct ThreadConfigRow: View {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .stroke(palette.fieldBorder, lineWidth: 1)
             )
-            .frame(minWidth: 380, maxWidth: .infinity)
+            .frame(minWidth: 200, maxWidth: .infinity)
 
             // 3. Filename
             TextField(L10n.fileName, text: $filenameDraft)

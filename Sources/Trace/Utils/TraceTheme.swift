@@ -118,6 +118,7 @@ struct TraceTheme {
         let accent: Color
         let accentStrong: Color
         let primaryButtonText: Color
+        let primaryButtonHoverBackground: Color
         let secondaryButtonBackground: Color
         let secondaryButtonBorder: Color
         let secondaryButtonText: Color
@@ -175,6 +176,7 @@ struct TraceTheme {
                     accent: Color(hex: 0xA079FF),
                     accentStrong: Color(hex: 0x6C31E3),
                     primaryButtonText: .white,
+                    primaryButtonHoverBackground: Color(hex: 0x5D24CF),
                     secondaryButtonBackground: Color.white.opacity(0.74),
                     secondaryButtonBorder: Color(hex: 0xD4CAE8, alpha: 0.92),
                     secondaryButtonText: Color(hex: 0x241D36),
@@ -235,6 +237,7 @@ struct TraceTheme {
                     accent: Color(hex: 0xF5F5F5),
                     accentStrong: Color(hex: 0xFFFFFF),
                     primaryButtonText: Color(hex: 0x101010),
+                    primaryButtonHoverBackground: Color(hex: 0xE5E5E5),
                     secondaryButtonBackground: Color.white.opacity(0.07),
                     secondaryButtonBorder: Color(hex: 0x3A3A3A, alpha: 0.96),
                     secondaryButtonText: Color(hex: 0xEFEFEF),
@@ -295,6 +298,7 @@ struct TraceTheme {
                     accent: Color(hex: 0x383836),
                     accentStrong: Color(hex: 0x191919),
                     primaryButtonText: .white,
+                    primaryButtonHoverBackground: Color(hex: 0x303030),
                     secondaryButtonBackground: Color.white.opacity(0.82),
                     secondaryButtonBorder: Color(hex: 0xDDD5CB, alpha: 0.96),
                     secondaryButtonText: Color(hex: 0x24211E),
@@ -355,6 +359,7 @@ struct TraceTheme {
                     accent: Color(hex: 0xD97757),
                     accentStrong: Color(hex: 0xB85F3F),
                     primaryButtonText: .white,
+                    primaryButtonHoverBackground: Color(hex: 0xA45033),
                     secondaryButtonBackground: Color.white.opacity(0.82),
                     secondaryButtonBorder: Color(hex: 0xDCCFBE, alpha: 0.95),
                     secondaryButtonText: Color(hex: 0x342F28),

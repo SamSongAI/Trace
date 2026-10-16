@@ -5,6 +5,42 @@ import SwiftUI
 
 private typealias SettingsPalette = TraceTheme.SettingsPalette
 
+private enum SettingsPage: CaseIterable, Identifiable {
+    case general
+    case notes
+    case shortcuts
+    case assistant
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .general: return L10n.settingsGeneral
+        case .notes: return L10n.settingsNotes
+        case .shortcuts: return L10n.shortcuts
+        case .assistant: return L10n.ai
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .general: return L10n.settingsGeneralSummary
+        case .notes: return L10n.settingsNotesSummary
+        case .shortcuts: return L10n.settingsShortcutsSummary
+        case .assistant: return L10n.settingsAISummary
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .general: return "slider.horizontal.3"
+        case .notes: return "doc.text"
+        case .shortcuts: return "keyboard"
+        case .assistant: return "sparkles"
+        }
+    }
+}
+
 private enum ShortcutTarget {
     case create
     case send
@@ -70,7 +106,7 @@ private struct SettingRow<Content: View>: View {
     }
 }
 
-// MARK: - Theme Tile (compact)
+// MARK: - Theme Preview
 
 private struct ThemePresetTile: View {
     let preset: AppThemePreset
@@ -82,36 +118,27 @@ private struct ThemePresetTile: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: preset.iconName)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(palette.accent)
-                    .frame(width: 28, height: 28)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(palette.chipBackground)
-                    )
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
+                    Image(systemName: preset.iconName)
+                        .foregroundStyle(palette.accentStrong)
+                    Text(preset.title)
+                        .foregroundStyle(palette.sectionTitle)
+                    Spacer(minLength: 4)
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(isSelected ? palette.accentStrong : palette.cardBorder)
+                }
+                .font(.system(size: 13, weight: .semibold))
 
-                Text(preset.title)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(palette.sectionTitle)
-
-                Spacer(minLength: 4)
-
-                HStack(spacing: 4) {
+                HStack(spacing: 5) {
                     ForEach(Array(previewTheme.previewSwatches.enumerated()), id: \.offset) { _, swatch in
-                        Circle()
+                        RoundedRectangle(cornerRadius: 4)
                             .fill(swatch)
-                            .frame(width: 10, height: 10)
+                            .frame(height: 18)
                     }
                 }
-
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(isSelected ? palette.accentStrong : palette.cardBorder)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .padding(14)
             .background(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(palette.cardBackground)
@@ -122,6 +149,8 @@ private struct ThemePresetTile: View {
             )
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .help(preset.summary)
     }
 }
 
@@ -180,6 +209,7 @@ private struct WriteModeTile: View {
 
 struct SettingsView: View {
     @ObservedObject var settings: AppSettings
+    @State private var selectedPage: SettingsPage = .notes
     @State private var recordingTarget: ShortcutTarget?
     @State private var keyRecorderMonitor: Any?
     @State private var shortcutRecorderMessage: String?
@@ -200,297 +230,423 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                // Language
-                TraceSettingsSection(title: L10n.language, palette: palette) {
-                    HStack(spacing: 8) {
-                        ForEach(AppLanguage.allCases) { lang in
-                            Button {
-                                settings.language = lang
-                            } label: {
-                                HStack(spacing: 8) {
-                                    Text(lang.displayName)
-                                        .font(.system(size: 13, weight: .semibold))
-                                        .foregroundStyle(palette.sectionTitle)
+        HStack(spacing: 0) {
+            sidebar
+            Rectangle()
+                .fill(palette.cardBorder)
+                .frame(width: 1)
 
-                                    Spacer(minLength: 4)
+            VStack(alignment: .leading, spacing: 0) {
+                pageHeader
 
-                                    Image(systemName: settings.language == lang ? "checkmark.circle.fill" : "circle")
-                                        .font(.system(size: 14, weight: .medium))
-                                        .foregroundStyle(settings.language == lang ? palette.accentStrong : palette.cardBorder)
-                                }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 10)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .fill(palette.cardBackground)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .stroke(settings.language == lang ? palette.accent : palette.cardBorder, lineWidth: settings.language == lang ? 1.5 : 1)
-                                )
+                // Preserve each page's drafts and scroll position while navigating.
+                ZStack {
+                    ForEach(SettingsPage.allCases) { page in
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 22) {
+                                pageContent(for: page)
                             }
-                            .buttonStyle(.plain)
+                            .frame(maxWidth: 760, alignment: .leading)
+                            .frame(maxWidth: .infinity)
+                            .padding(.horizontal, 28)
+                            .padding(.top, 4)
+                            .padding(.bottom, 28)
                         }
+                        .opacity(selectedPage == page ? 1 : 0)
+                        .allowsHitTesting(selectedPage == page)
+                        .disabled(selectedPage != page)
+                        .accessibilityHidden(selectedPage != page)
                     }
                 }
+            }
+        }
+        .background(shellBackground)
+        .preferredColorScheme(settings.appThemePreset == .dark ? .dark : .light)
+        .frame(minWidth: 860, minHeight: 620)
+        .onDisappear {
+            stopRecording(clearMessage: false)
+        }
+    }
 
-                // Theme
-                TraceSettingsSection(title: L10n.theme, palette: palette) {
-                    VStack(spacing: 8) {
-                        ForEach(AppThemePreset.allCases) { preset in
-                            ThemePresetTile(
-                                preset: preset,
-                                isSelected: settings.appThemePreset == preset
-                            ) {
-                                settings.appThemePreset = preset
-                            }
-                        }
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            HStack(spacing: 10) {
+                Image(systemName: "square.and.pencil")
+                    .font(.system(size: 21, weight: .medium))
+                Text("Trace")
+                    .font(.system(size: 22, weight: .semibold))
+            }
+            .foregroundStyle(palette.headerTitle)
+            .padding(.horizontal, 12)
+
+            VStack(alignment: .leading, spacing: 7) {
+                Text(L10n.settingsTooltip)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(palette.mutedText)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 2)
+
+                ForEach(SettingsPage.allCases) { page in
+                    TraceSettingsNavigationButton(
+                        title: page.title,
+                        icon: page.icon,
+                        isSelected: selectedPage == page,
+                        palette: palette
+                    ) {
+                        guard selectedPage != page else { return }
+                        NSApp.keyWindow?.makeFirstResponder(nil)
+                        stopRecording()
+                        selectedPage = page
                     }
                 }
+            }
 
-                // Storage
-                TraceSettingsSection(title: L10n.storage, palette: palette) {
-                    VStack(spacing: 12) {
-                        SettingRow(label: L10n.writeMode, palette: palette) {
-                            HStack(spacing: 8) {
-                                ForEach(NoteWriteMode.allCases.filter { $0 != .agent }) { mode in
-                                    WriteModeTile(
-                                        mode: mode,
-                                        isSelected: settings.noteWriteMode == mode,
-                                        palette: palette
-                                    ) {
-                                        settings.noteWriteMode = mode
-                                    }
-                                }
-                            }
-                        }
+            Spacer()
 
-                        if settings.noteWriteMode == .dimension {
-                            SettingRow(label: L10n.vault, hint: L10n.vaultHintDimension, palette: palette) {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    HStack(spacing: 8) {
-                                        TextField("/Users/you/MyVault", text: $settings.vaultPath)
-                                            .textFieldStyle(.plain)
-                                            .settingsFieldChrome(palette)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(L10n.localMarkdown)
+                    .font(.system(size: 10, weight: .medium))
+                Text("Trace v\(BrandAssets.version)")
+                    .font(.system(size: 10))
+            }
+            .foregroundStyle(palette.mutedText)
+            .padding(.horizontal, 12)
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 28)
+        .padding(.bottom, 22)
+        .frame(width: 180)
+        .background(palette.shellPanel)
+    }
 
-                                        Button(L10n.browse) {
-                                            chooseFolderPath(binding: $settings.vaultPath)
-                                        }
-                                        .buttonStyle(TraceSettingsButtonStyle(.primary, palette: palette))
-                                    }
+    private var pageHeader: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(selectedPage.title)
+                .font(.system(size: 25, weight: .semibold))
+                .foregroundStyle(palette.headerTitle)
+            Text(selectedPage.summary)
+                .font(.system(size: 12))
+                .foregroundStyle(palette.headerSubtitle)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 28)
+        .padding(.top, 26)
+        .padding(.bottom, 24)
+    }
 
-                                    if let issue = settings.vaultPathValidationIssue {
-                                        Text(issue.message)
-                                            .font(.system(size: 11, weight: .medium))
-                                            .foregroundStyle(palette.warningText)
-                                    }
-                                }
-                            }
+    @ViewBuilder
+    private func pageContent(for page: SettingsPage) -> some View {
+        switch page {
+        case .general:
+            languageSection
+            themeSection
+            systemSection
+        case .notes:
+            storageSection
+            noteStyleSection
+            quickSectionsSection
+            threadSection
+        case .shortcuts:
+            shortcutsSection
+        case .assistant:
+            assistantSection
+        }
+    }
 
-                            SettingRow(label: L10n.dailyFolder, hint: L10n.dailyFolderHint, palette: palette) {
-                                TextField("Daily", text: $settings.dailyFolderName)
-                                    .textFieldStyle(.plain)
-                                    .settingsFieldChrome(palette)
-                            }
-
-                            SettingRow(label: L10n.imageAssetsFolder, hint: L10n.imageAssetsFolderHint, palette: palette) {
-                                TextField("assets", text: $settings.imageAssetsFolderName)
-                                    .textFieldStyle(.plain)
-                                    .settingsFieldChrome(palette)
-                            }
-
-                            SettingRow(label: L10n.fileNameFormat, palette: palette) {
-                                SettingsMenuPicker(
-                                    title: L10n.fileNameFormat,
-                                    selection: dailyFileDateFormatBinding,
-                                    options: DailyFileDateFormat.allCases.map { ($0, $0.title) },
-                                    palette: palette
-                                )
-                            }
-
-                            SettingRow(label: L10n.entryFormat, hint: L10n.entryFormatHint, palette: palette) {
-                                SettingsMenuPicker(
-                                    title: L10n.entryFormat,
-                                    selection: $settings.dailyEntryThemePreset,
-                                    options: [DailyEntryThemePreset.plainTextTimestamp, .markdownQuote, .codeBlockClassic].map { ($0, $0.title) },
-                                    palette: palette
-                                )
-
-                                EntryStylePreview(preset: settings.dailyEntryThemePreset, palette: palette)
-                            }
-                        }
-
-                    }
-                }
-
-                // Modules (only for Daily mode)
-                if settings.noteWriteMode == .dimension {
-                TraceSettingsSection(title: L10n.quickSections, palette: palette) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(settings.sections) { section in
-                            SectionTitleRow(
-                                section: section,
-                                settings: settings,
-                                palette: palette
-                            )
-                        }
-
-                        HStack {
-                            Button {
-                                settings.addSection()
-                            } label: {
-                                Label(L10n.addSection, systemImage: "plus")
-                            }
-                            .buttonStyle(TraceSettingsButtonStyle(.secondary, palette: palette))
-                            .disabled(!settings.canAddSection)
-
-                            Spacer()
-
-                            Button(L10n.save) {
-                                // Resign first responder to commit all pending drafts
-                                NSApp.keyWindow?.makeFirstResponder(nil)
-                            }
-                            .buttonStyle(TraceSettingsButtonStyle(.primary, palette: palette))
-                        }
-                    }
-                }
-                }
-
-                // Thread Management (only for Thread mode)
-                if settings.noteWriteMode == .thread {
-                TraceSettingsSection(title: L10n.threadManagement, palette: palette) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        // Column headers
+    @ViewBuilder
+    private var languageSection: some View {
+        TraceSettingsSection(title: L10n.language, palette: palette) {
+            HStack(spacing: 8) {
+                ForEach(AppLanguage.allCases) { lang in
+                    Button {
+                        settings.language = lang
+                    } label: {
                         HStack(spacing: 8) {
-                            Text(L10n.threadName)
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(palette.mutedText)
-                                .frame(width: 100, alignment: .leading)
+                            Text(lang.displayName)
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(palette.sectionTitle)
 
-                            Text(L10n.folderPath)
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(palette.mutedText)
-                                .frame(minWidth: 380, maxWidth: .infinity, alignment: .leading)
+                            Spacer(minLength: 4)
 
-                            Text(L10n.fileName)
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(palette.mutedText)
-                                .frame(width: 120, alignment: .leading)
-
-                            // Delete button placeholder
-                            Color.clear
-                                .frame(width: 28)
+                            Image(systemName: settings.language == lang ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(settings.language == lang ? palette.accentStrong : palette.cardBorder)
                         }
-                        .padding(.bottom, 4)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(palette.cardBackground)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .stroke(settings.language == lang ? palette.accent : palette.cardBorder, lineWidth: settings.language == lang ? 1.5 : 1)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
 
-                        ForEach(settings.threadConfigs.sorted(by: { $0.order < $1.order })) { thread in
-                            ThreadConfigRow(
-                                thread: thread,
-                                settings: settings,
+    @ViewBuilder
+    private var themeSection: some View {
+        TraceSettingsSection(title: L10n.theme, palette: palette) {
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                ForEach(AppThemePreset.allCases) { preset in
+                    ThemePresetTile(
+                        preset: preset,
+                        isSelected: settings.appThemePreset == preset
+                    ) {
+                        settings.appThemePreset = preset
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var storageSection: some View {
+        TraceSettingsSection(title: L10n.storage, palette: palette) {
+            VStack(spacing: 12) {
+                SettingRow(label: L10n.writeMode, palette: palette) {
+                    HStack(spacing: 8) {
+                        ForEach(NoteWriteMode.allCases.filter { $0 != .agent }) { mode in
+                            WriteModeTile(
+                                mode: mode,
+                                isSelected: settings.noteWriteMode == mode,
                                 palette: palette
-                            )
-                        }
-
-                        HStack {
-                            Button {
-                                settings.addThread()
-                            } label: {
-                                Label(L10n.addThread, systemImage: "plus")
-                            }
-                            .buttonStyle(TraceSettingsButtonStyle(.secondary, palette: palette))
-                            .disabled(!settings.canAddThread)
-
-                            Spacer()
-
-                            Button(L10n.save) {
-                                NSApp.keyWindow?.makeFirstResponder(nil)
-                            }
-                            .buttonStyle(TraceSettingsButtonStyle(.primary, palette: palette))
-                        }
-                    }
-                }
-                }
-
-                // Shortcuts
-                TraceSettingsSection(title: L10n.shortcuts, palette: palette) {
-                    VStack(spacing: 4) {
-                        shortcutRow(for: .create)
-                        shortcutRow(for: .send)
-                        shortcutRow(for: .append)
-                        shortcutRow(for: .toggleWriteMode)
-
-                        Divider().overlay(palette.mutedText.opacity(0.15)).padding(.vertical, 8)
-
-                        fixedShortcutRow("Esc", L10n.shortcutClosePanel)
-                        fixedShortcutRow("⌘P", L10n.shortcutPinPanel)
-                        fixedShortcutRow("⌘1–9", L10n.shortcutSwitchSection)
-
-                        if let shortcutRecorderMessage {
-                            Text(shortcutRecorderMessage)
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(palette.warningText)
-                                .padding(.top, 6)
-                        }
-                    }
-                }
-
-                // AI Agent
-                TraceSettingsSection(title: L10n.aiSettings, palette: palette) {
-                    VStack(spacing: 12) {
-                        LuminareToggle(isOn: $settings.aiEnabled) {
-                            Text(L10n.aiEnable)
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(palette.sectionTitle)
-                        }
-                        .luminareSectionHorizontalPadding(0)
-                        .luminareComposeControlSize(.regular)
-                        .luminareMinHeight(30)
-                        .tint(palette.accent)
-
-                        if settings.aiEnabled {
-                            SettingRow(label: L10n.aiApiKey, hint: L10n.aiApiKeyHint, palette: palette) {
-                                SecureField("sk-...", text: $settings.aiApiKey)
-                                    .textFieldStyle(.plain)
-                                    .settingsFieldChrome(palette)
+                            ) {
+                                settings.noteWriteMode = mode
                             }
                         }
                     }
                 }
 
-                // System
-                TraceSettingsSection(title: L10n.system, palette: palette) {
-                    VStack(spacing: 12) {
-                        LuminareToggle(isOn: $settings.launchAtLogin) {
-                            Text(L10n.launchAtLogin)
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(palette.sectionTitle)
-                        }
-                        .luminareSectionHorizontalPadding(0)
-                        .luminareComposeControlSize(.regular)
-                        .luminareMinHeight(30)
-                        .tint(palette.accent)
+                if settings.noteWriteMode == .dimension {
+                    SettingRow(label: L10n.vault, hint: L10n.vaultHintDimension, palette: palette) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 8) {
+                                SettingsPathField(path: $settings.vaultPath, palette: palette)
 
-                        HStack {
-                            Spacer()
-                            Text("Trace v\(BrandAssets.version)")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(palette.mutedText)
+                                Button(L10n.browse) {
+                                    chooseFolderPath(binding: $settings.vaultPath)
+                                }
+                                .buttonStyle(TraceSettingsButtonStyle(.primary, palette: palette))
+                            }
+
+                            if let issue = settings.vaultPathValidationIssue {
+                                Text(issue.message)
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(palette.warningText)
+                            }
+                        }
+                    }
+
+                    HStack(alignment: .top, spacing: 14) {
+                        SettingRow(label: L10n.dailyFolder, hint: L10n.dailyFolderHint, palette: palette) {
+                            TextField("Daily", text: $settings.dailyFolderName)
+                                .textFieldStyle(.plain)
+                                .settingsFieldChrome(palette)
+                        }
+
+                        SettingRow(label: L10n.imageAssetsFolder, hint: L10n.imageAssetsFolderHint, palette: palette) {
+                            TextField("assets", text: $settings.imageAssetsFolderName)
+                                .textFieldStyle(.plain)
+                                .settingsFieldChrome(palette)
                         }
                     }
                 }
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 16)
-            .padding(.bottom, 28)
         }
-        .scrollIndicators(.hidden)
-        .background(shellBackground)
-        .preferredColorScheme(settings.appThemePreset == .dark ? .dark : .light)
-        .frame(minWidth: 900, minHeight: 720)
-        .onDisappear {
-            stopRecording(clearMessage: false)
+    }
+
+    @ViewBuilder
+    private var noteStyleSection: some View {
+        if settings.noteWriteMode == .dimension {
+            TraceSettingsSection(title: L10n.noteAppearance, palette: palette) {
+                VStack(alignment: .leading, spacing: 16) {
+                    SettingRow(label: L10n.fileNameFormat, palette: palette) {
+                        SettingsMenuPicker(
+                            title: L10n.fileNameFormat,
+                            selection: dailyFileDateFormatBinding,
+                            options: DailyFileDateFormat.allCases.map { ($0, $0.title) },
+                            palette: palette
+                        )
+                    }
+
+                    SettingRow(label: L10n.entryFormat, hint: L10n.entryFormatHint, palette: palette) {
+                        SettingsMenuPicker(
+                            title: L10n.entryFormat,
+                            selection: $settings.dailyEntryThemePreset,
+                            options: [DailyEntryThemePreset.plainTextTimestamp, .markdownQuote, .codeBlockClassic].map { ($0, $0.title) },
+                            palette: palette
+                        )
+
+                        EntryStylePreview(preset: settings.dailyEntryThemePreset, palette: palette)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var quickSectionsSection: some View {
+        if settings.noteWriteMode == .dimension {
+            TraceSettingsSection(title: L10n.quickSections, palette: palette) {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(settings.sections) { section in
+                        SectionTitleRow(
+                            section: section,
+                            settings: settings,
+                            palette: palette
+                        )
+                    }
+
+                    HStack {
+                        Button {
+                            settings.addSection()
+                        } label: {
+                            Label(L10n.addSection, systemImage: "plus")
+                        }
+                        .buttonStyle(TraceSettingsButtonStyle(.secondary, palette: palette))
+                        .disabled(!settings.canAddSection)
+
+                        Spacer()
+
+                        Button(L10n.save) {
+                            // Resign first responder to commit all pending drafts
+                            NSApp.keyWindow?.makeFirstResponder(nil)
+                        }
+                        .buttonStyle(TraceSettingsButtonStyle(.primary, palette: palette))
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var threadSection: some View {
+        if settings.noteWriteMode == .thread {
+            TraceSettingsSection(title: L10n.threadManagement, palette: palette) {
+                VStack(alignment: .leading, spacing: 8) {
+                    // Column headers
+                    HStack(spacing: 8) {
+                        Text(L10n.threadName)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(palette.mutedText)
+                            .frame(width: 100, alignment: .leading)
+
+                        Text(L10n.folderPath)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(palette.mutedText)
+                            .frame(minWidth: 200, maxWidth: .infinity, alignment: .leading)
+
+                        Text(L10n.fileName)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(palette.mutedText)
+                            .frame(width: 120, alignment: .leading)
+
+                        // Delete button placeholder
+                        Color.clear
+                            .frame(width: 28)
+                    }
+                    .padding(.bottom, 4)
+
+                    ForEach(settings.threadConfigs.sorted(by: { $0.order < $1.order })) { thread in
+                        ThreadConfigRow(
+                            thread: thread,
+                            settings: settings,
+                            palette: palette
+                        )
+                    }
+
+                    HStack {
+                        Button {
+                            settings.addThread()
+                        } label: {
+                            Label(L10n.addThread, systemImage: "plus")
+                        }
+                        .buttonStyle(TraceSettingsButtonStyle(.secondary, palette: palette))
+                        .disabled(!settings.canAddThread)
+
+                        Spacer()
+
+                        Button(L10n.save) {
+                            NSApp.keyWindow?.makeFirstResponder(nil)
+                        }
+                        .buttonStyle(TraceSettingsButtonStyle(.primary, palette: palette))
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var shortcutsSection: some View {
+        TraceSettingsSection(title: L10n.shortcuts, palette: palette) {
+            VStack(spacing: 4) {
+                shortcutRow(for: .create)
+                shortcutRow(for: .send)
+                shortcutRow(for: .append)
+                shortcutRow(for: .toggleWriteMode)
+
+                Divider().overlay(palette.mutedText.opacity(0.15)).padding(.vertical, 8)
+
+                fixedShortcutRow("Esc", L10n.shortcutClosePanel)
+                fixedShortcutRow("⌘P", L10n.shortcutPinPanel)
+                fixedShortcutRow("⌘1–9", L10n.shortcutSwitchSection)
+
+                if let shortcutRecorderMessage {
+                    Text(shortcutRecorderMessage)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(palette.warningText)
+                        .padding(.top, 6)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var assistantSection: some View {
+        TraceSettingsSection(title: L10n.aiSettings, palette: palette) {
+            VStack(spacing: 12) {
+                LuminareToggle(isOn: $settings.aiEnabled) {
+                    Text(L10n.aiEnable)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(palette.sectionTitle)
+                }
+                .luminareSectionHorizontalPadding(0)
+                .luminareComposeControlSize(.regular)
+                .luminareMinHeight(30)
+                .tint(palette.accent)
+
+                if settings.aiEnabled {
+                    SettingRow(label: L10n.aiApiKey, hint: L10n.aiApiKeyHint, palette: palette) {
+                        SecureField("sk-...", text: $settings.aiApiKey)
+                            .textFieldStyle(.plain)
+                            .settingsFieldChrome(palette)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var systemSection: some View {
+        TraceSettingsSection(title: L10n.system, palette: palette) {
+            VStack(spacing: 12) {
+                LuminareToggle(isOn: $settings.launchAtLogin) {
+                    Text(L10n.launchAtLogin)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(palette.sectionTitle)
+                }
+                .luminareSectionHorizontalPadding(0)
+                .luminareComposeControlSize(.regular)
+                .luminareMinHeight(30)
+                .tint(palette.accent)
+            }
         }
     }
 
@@ -749,6 +905,25 @@ private struct SectionTitleRow: View {
 }
 
 // MARK: - Settings Field Chrome
+
+private struct SettingsPathField: View {
+    @Binding var path: String
+    let palette: SettingsPalette
+    @State private var draft = ""
+
+    var body: some View {
+        TextField("/Users/you/Notes", text: $draft)
+            .textFieldStyle(.plain)
+            .settingsFieldChrome(palette)
+            .onAppear { draft = path }
+            .onChange(of: draft) { newValue in
+                if path != newValue { path = newValue }
+            }
+            .onChange(of: path) { newValue in
+                if draft != newValue { draft = newValue }
+            }
+    }
+}
 
 private struct SettingsFieldChrome: ViewModifier {
     let palette: SettingsPalette

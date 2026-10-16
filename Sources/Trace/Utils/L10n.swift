@@ -13,6 +13,22 @@ enum L10n {
 
     // MARK: - Settings Sections
 
+    static var settingsGeneral: String { s("通用", "一般", "General") }
+    static var settingsNotes: String { s("笔记", "ノート", "Notes") }
+    static var settingsGeneralSummary: String {
+        s("调整外观、语言和启动方式。", "外観、言語、起動方法を設定します。", "Choose your appearance, language and startup behavior.")
+    }
+    static var settingsNotesSummary: String {
+        s("设置保存位置，让每条记录按你的习惯落入本地文件。", "ノートの保存先と形式を設定します。", "Choose where and how your notes are saved locally.")
+    }
+    static var settingsShortcutsSummary: String {
+        s("用熟悉的按键唤起面板、保存记录和切换分类。", "パネルの表示、保存、切り替えのキーを設定します。", "Set keys for capture, saving and switching sections.")
+    }
+    static var settingsAISummary: String {
+        s("配置捕获面板中的 AI 助手。", "キャプチャパネルの AI アシスタントを設定します。", "Configure the AI assistant in the capture panel.")
+    }
+    static var noteAppearance: String { s("文件与记录样式", "ファイルとノートの形式", "Files and Note Style") }
+    static var localMarkdown: String { s("Markdown · 本地保存", "Markdown · ローカル保存", "Markdown · Saved Locally") }
     static var language: String { s("语言", "言語", "Language") }
     static var theme: String { s("主题", "テーマ", "Theme") }
     static var storage: String { s("保存位置", "保存先", "Storage") }
@@ -31,15 +47,15 @@ enum L10n {
     }
     static var dailyFolder: String { s("日记文件夹", "デイリーフォルダ", "Daily Folder") }
     static var dailyFolderHint: String {
-        s("笔记库内存放日记的子文件夹名称，建议与 Obsidian 日记设置一致",
-          "デイリーノート用のサブフォルダ名。Obsidian のデイリーノート設定と合わせてください",
-          "Subfolder name for daily notes, should match your Obsidian daily notes settings")
+        s("笔记库内存放日记的子文件夹",
+          "ノート保管庫内のデイリーノート用フォルダ",
+          "Subfolder for daily notes in your library")
     }
     static var imageAssetsFolder: String { s("图片文件夹", "画像フォルダ", "Image Assets Folder") }
     static var imageAssetsFolderHint: String {
-        s("粘贴图片的存放子文件夹名称，默认为 assets",
-          "貼り付け画像の保存先サブフォルダ名。デフォルトは assets",
-          "Subfolder name for pasted images, defaults to assets")
+        s("粘贴图片的保存文件夹",
+          "貼り付け画像の保存先フォルダ",
+          "Subfolder for pasted images")
     }
     static var fileNameFormat: String { s("文件名格式", "ファイル名の形式", "File Name Format") }
     static var entryFormat: String { s("记录样式", "ノートのスタイル", "Note Style") }
