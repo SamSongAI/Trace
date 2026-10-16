@@ -9,9 +9,18 @@ let package = Package(
     products: [
         .executable(name: "Trace", targets: ["Trace"])
     ],
+    dependencies: [
+        .package(
+            url: "https://github.com/MrKai77/Luminare.git",
+            revision: "7958d31278ad054abf0a7cf19e5ae700399a812f"
+        )
+    ],
     targets: [
         .executableTarget(
             name: "Trace",
+            dependencies: [
+                .product(name: "Luminare", package: "Luminare")
+            ],
             path: "Sources/Trace",
             resources: [
                 .process("Resources"),

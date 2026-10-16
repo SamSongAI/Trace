@@ -137,6 +137,12 @@ python3 scripts/migrate_html_notes.py "/path/to/笔记库/Daily"
 
 迁移工具测试：`python3 -m unittest discover -s scripts/tests -v`。
 
+### 从源码构建（macOS）
+
+需要 Swift 6 / Xcode 16 或更新版本。运行 `./scripts/trace.sh check` 编译并测试，`./scripts/trace.sh install` 构建并安装应用。首次构建需要联网，由 Swift Package Manager 获取依赖。
+
+设置页使用 [Luminare](https://github.com/MrKai77/Luminare) 的分组、按钮和开关组件；主题通过 `TraceSettingsComponents` 适配到 `TraceTheme`。依赖固定到提交 `7958d31`，完整解析结果保存在 `Package.resolved`。第三方许可随应用资源一同打包，见 `Sources/Trace/Resources/ThirdPartyNotices.txt`。
+
 ## 6. 起源
 
 Trace 的前身是 [ObsidianFlashNote](https://github.com/SamSongAI/ObsidianFlashNote)——一个 Hammerspoon Lua 脚本。验证了"不离开当前应用就能捕获想法"这个概念后，用 SwiftUI 从零重写为原生 macOS 应用。

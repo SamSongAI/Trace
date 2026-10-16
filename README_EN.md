@@ -133,6 +133,12 @@ Add `--apply --backup-dir "/path/to/notes/Archive/Trace-migration"` to convert. 
 
 Run migration tests with `python3 -m unittest discover -s scripts/tests -v`.
 
+### Build from source (macOS)
+
+Requires Swift 6 / Xcode 16 or newer. Run `./scripts/trace.sh check` to build and test, or `./scripts/trace.sh install` to build and install. The first build needs network access for Swift Package Manager dependencies.
+
+Settings sections, buttons and toggles use [Luminare](https://github.com/MrKai77/Luminare), adapted to `TraceTheme` through `TraceSettingsComponents`. The dependency is pinned to commit `7958d31`; `Package.resolved` locks the dependency graph. Third-party licenses ship in the app resources; see `Sources/Trace/Resources/ThirdPartyNotices.txt`.
+
 ## 6. Origin
 
 Trace started as [ObsidianFlashNote](https://github.com/SamSongAI/ObsidianFlashNote) — a Hammerspoon Lua script that proved the concept. After validating that "capture without leaving your current app" was worth solving, it was rewritten from scratch as a native macOS app in SwiftUI.

@@ -1,5 +1,6 @@
 import AppKit
 import Carbon
+import Luminare
 import SwiftUI
 
 private typealias SettingsPalette = TraceTheme.SettingsPalette
@@ -25,33 +26,6 @@ private enum ShortcutTarget {
         case .send, .append: return L10n.shortcutCategoryPanel
         case .toggleWriteMode: return L10n.shortcutCategoryPanel
         }
-    }
-}
-
-// MARK: - Section Card (simplified)
-
-private struct SectionCard<Content: View>: View {
-    let title: String
-    let palette: SettingsPalette
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(title)
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(palette.sectionTitle)
-
-            content
-        }
-        .padding(18)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(palette.cardBackground)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(palette.cardBorder, lineWidth: 1)
-        )
     }
 }
 
@@ -93,45 +67,6 @@ private struct SettingRow<Content: View>: View {
             content
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-    }
-}
-
-// MARK: - Button Styles
-
-private struct SettingsPrimaryButtonStyle: ButtonStyle {
-    let palette: SettingsPalette
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(palette.primaryButtonText)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(palette.accentStrong)
-            )
-            .opacity(configuration.isPressed ? 0.85 : 1)
-    }
-}
-
-private struct SettingsSecondaryButtonStyle: ButtonStyle {
-    let palette: SettingsPalette
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(palette.secondaryButtonText)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(palette.secondaryButtonBackground)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(palette.secondaryButtonBorder, lineWidth: 1)
-            )
     }
 }
 
@@ -268,7 +203,7 @@ struct SettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 // Language
-                SectionCard(title: L10n.language, palette: palette) {
+                TraceSettingsSection(title: L10n.language, palette: palette) {
                     HStack(spacing: 8) {
                         ForEach(AppLanguage.allCases) { lang in
                             Button {
@@ -302,7 +237,7 @@ struct SettingsView: View {
                 }
 
                 // Theme
-                SectionCard(title: L10n.theme, palette: palette) {
+                TraceSettingsSection(title: L10n.theme, palette: palette) {
                     VStack(spacing: 8) {
                         ForEach(AppThemePreset.allCases) { preset in
                             ThemePresetTile(
@@ -316,7 +251,7 @@ struct SettingsView: View {
                 }
 
                 // Storage
-                SectionCard(title: L10n.storage, palette: palette) {
+                TraceSettingsSection(title: L10n.storage, palette: palette) {
                     VStack(spacing: 12) {
                         SettingRow(label: L10n.writeMode, palette: palette) {
                             HStack(spacing: 8) {
@@ -343,7 +278,7 @@ struct SettingsView: View {
                                         Button(L10n.browse) {
                                             chooseFolderPath(binding: $settings.vaultPath)
                                         }
-                                        .buttonStyle(SettingsPrimaryButtonStyle(palette: palette))
+                                        .buttonStyle(TraceSettingsButtonStyle(.primary, palette: palette))
                                     }
 
                                     if let issue = settings.vaultPathValidationIssue {
@@ -392,7 +327,7 @@ struct SettingsView: View {
 
                 // Modules (only for Daily mode)
                 if settings.noteWriteMode == .dimension {
-                SectionCard(title: L10n.quickSections, palette: palette) {
+                TraceSettingsSection(title: L10n.quickSections, palette: palette) {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(settings.sections) { section in
                             SectionTitleRow(
@@ -408,7 +343,7 @@ struct SettingsView: View {
                             } label: {
                                 Label(L10n.addSection, systemImage: "plus")
                             }
-                            .buttonStyle(SettingsSecondaryButtonStyle(palette: palette))
+                            .buttonStyle(TraceSettingsButtonStyle(.secondary, palette: palette))
                             .disabled(!settings.canAddSection)
 
                             Spacer()
@@ -417,7 +352,7 @@ struct SettingsView: View {
                                 // Resign first responder to commit all pending drafts
                                 NSApp.keyWindow?.makeFirstResponder(nil)
                             }
-                            .buttonStyle(SettingsPrimaryButtonStyle(palette: palette))
+                            .buttonStyle(TraceSettingsButtonStyle(.primary, palette: palette))
                         }
                     }
                 }
@@ -425,7 +360,7 @@ struct SettingsView: View {
 
                 // Thread Management (only for Thread mode)
                 if settings.noteWriteMode == .thread {
-                SectionCard(title: L10n.threadManagement, palette: palette) {
+                TraceSettingsSection(title: L10n.threadManagement, palette: palette) {
                     VStack(alignment: .leading, spacing: 8) {
                         // Column headers
                         HStack(spacing: 8) {
@@ -464,7 +399,7 @@ struct SettingsView: View {
                             } label: {
                                 Label(L10n.addThread, systemImage: "plus")
                             }
-                            .buttonStyle(SettingsSecondaryButtonStyle(palette: palette))
+                            .buttonStyle(TraceSettingsButtonStyle(.secondary, palette: palette))
                             .disabled(!settings.canAddThread)
 
                             Spacer()
@@ -472,14 +407,14 @@ struct SettingsView: View {
                             Button(L10n.save) {
                                 NSApp.keyWindow?.makeFirstResponder(nil)
                             }
-                            .buttonStyle(SettingsPrimaryButtonStyle(palette: palette))
+                            .buttonStyle(TraceSettingsButtonStyle(.primary, palette: palette))
                         }
                     }
                 }
                 }
 
                 // Shortcuts
-                SectionCard(title: L10n.shortcuts, palette: palette) {
+                TraceSettingsSection(title: L10n.shortcuts, palette: palette) {
                     VStack(spacing: 4) {
                         shortcutRow(for: .create)
                         shortcutRow(for: .send)
@@ -502,18 +437,17 @@ struct SettingsView: View {
                 }
 
                 // AI Agent
-                SectionCard(title: L10n.aiSettings, palette: palette) {
+                TraceSettingsSection(title: L10n.aiSettings, palette: palette) {
                     VStack(spacing: 12) {
-                        HStack {
+                        LuminareToggle(isOn: $settings.aiEnabled) {
                             Text(L10n.aiEnable)
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(palette.sectionTitle)
-                            Spacer()
-                            Toggle("", isOn: $settings.aiEnabled)
-                                .labelsHidden()
-                                .toggleStyle(.switch)
-                                .tint(palette.accent)
                         }
+                        .luminareSectionHorizontalPadding(0)
+                        .luminareComposeControlSize(.regular)
+                        .luminareMinHeight(30)
+                        .tint(palette.accent)
 
                         if settings.aiEnabled {
                             SettingRow(label: L10n.aiApiKey, hint: L10n.aiApiKeyHint, palette: palette) {
@@ -526,18 +460,17 @@ struct SettingsView: View {
                 }
 
                 // System
-                SectionCard(title: L10n.system, palette: palette) {
+                TraceSettingsSection(title: L10n.system, palette: palette) {
                     VStack(spacing: 12) {
-                        HStack {
+                        LuminareToggle(isOn: $settings.launchAtLogin) {
                             Text(L10n.launchAtLogin)
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(palette.sectionTitle)
-                            Spacer()
-                            Toggle("", isOn: $settings.launchAtLogin)
-                                .labelsHidden()
-                                .toggleStyle(.switch)
-                                .tint(palette.accent)
                         }
+                        .luminareSectionHorizontalPadding(0)
+                        .luminareComposeControlSize(.regular)
+                        .luminareMinHeight(30)
+                        .tint(palette.accent)
 
                         HStack {
                             Spacer()
