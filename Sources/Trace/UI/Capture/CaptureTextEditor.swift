@@ -55,6 +55,7 @@ struct CaptureTextEditor: NSViewRepresentable {
         textView.placeholderColor = theme.placeholderColor
         textView.placeholderFont = theme.editorFont
         textView.string = text
+        textView.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
         textView.onPasteImages = { images, textView in
             context.coordinator.handlePastedImages(images, in: textView)
         }
@@ -188,18 +189,13 @@ struct CaptureTextEditor: NSViewRepresentable {
         }
 
         private func applyExternalText(_ updatedText: String, to textView: NSTextView) {
-            let previousSelection = textView.selectedRange()
             let textLength = (updatedText as NSString).length
-            let clampedLocation = min(previousSelection.location, textLength)
-            let maxLength = max(textLength - clampedLocation, 0)
-            let clampedSelection = NSRange(
-                location: clampedLocation,
-                length: min(previousSelection.length, maxLength)
-            )
 
             isApplyingExternalText = true
             textView.string = updatedText
-            textView.setSelectedRange(clampedSelection)
+            // External changes restore a draft, insert a tag, or clear a saved note.
+            // Native typing already matches the binding and never enters this path.
+            textView.setSelectedRange(NSRange(location: textLength, length: 0))
             isApplyingExternalText = false
             pendingExternalText = nil
         }
@@ -566,6 +562,6 @@ extension CaptureTextEditor.Theme {
 private extension NSTextView {
     var isComposingMarkedText: Bool {
         let marked = markedRange()
-        return marked.location != NSNotFound
+        return marked.location != NSNotFound && marked.length > 0
     }
 }
