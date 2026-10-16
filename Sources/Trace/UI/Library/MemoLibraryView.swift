@@ -9,7 +9,7 @@ struct MemoLibraryView: View {
     let onSettings: () -> Void
     @State private var editorFocused = false
     @FocusState private var searchFocused: Bool
-    @State private var visibleLimit = 60
+    @State private var visibleLimit = 20
 
     private var theme: TraceTheme.CapturePalette { settings.appTheme.capture }
     private var isSearching: Bool { !model.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -59,7 +59,7 @@ struct MemoLibraryView: View {
 
             VStack(spacing: 4) {
                 navigationRow(title: "全部记录", icon: "square.stack", count: model.records.count, filter: .all)
-                navigationRow(title: "无标签", icon: "number", count: model.records.filter { $0.tags.isEmpty }.count, filter: .untagged)
+                navigationRow(title: "无标签", icon: "number", count: model.untaggedCount, filter: .untagged)
             }.padding(.horizontal, 12)
 
             HStack {
@@ -70,7 +70,7 @@ struct MemoLibraryView: View {
 
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
-                    ForEach(MemoTagNode.tree(counts: model.tagCounts)) { node in
+                    ForEach(model.tagTree) { node in
                         MemoTagRow(node: node, selection: $model.selection, theme: theme)
                     }
                     if model.tagCounts.isEmpty {
@@ -160,8 +160,8 @@ struct MemoLibraryView: View {
     private var content: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 18) {
-                    Color.clear.frame(height: 0).id("top")
+                VStack(alignment: .leading, spacing: 18) {
+                    Color.clear.frame(height: 1).id("top")
                     if !settings.hasValidVaultPath {
                         emptyState(icon: "folder.badge.plus", title: "选择你的本地笔记库", detail: "写下的内容会直接保存为 Markdown 文件。") {
                             Button("选择保存位置") {
@@ -204,7 +204,7 @@ struct MemoLibraryView: View {
                                 MemoRecordCard(record: record, query: model.query, theme: theme) { model.selection = .tag($0) }
                             }
                             if visibleLimit < model.filteredRecords.count {
-                                Button("加载更多记录（还剩 \(model.filteredRecords.count - visibleLimit) 条）") { visibleLimit += 60 }
+                                Button("加载更多记录（还剩 \(model.filteredRecords.count - visibleLimit) 条）") { visibleLimit += 20 }
                                     .buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(theme.textSecondary)
                                     .frame(maxWidth: .infinity).padding(.vertical, 12)
                             } else {
@@ -218,8 +218,8 @@ struct MemoLibraryView: View {
                 .frame(maxWidth: 740).frame(maxWidth: .infinity)
                 .padding(.horizontal, 30).padding(.top, 18).padding(.bottom, 26)
             }
-            .onChange(of: model.selection) { _ in visibleLimit = 60; proxy.scrollTo("top", anchor: .top) }
-            .onChange(of: model.query) { _ in visibleLimit = 60; proxy.scrollTo("top", anchor: .top) }
+            .onChange(of: model.selection) { _ in visibleLimit = 20; proxy.scrollTo("top", anchor: .top) }
+            .onChange(of: model.query) { _ in visibleLimit = 20; proxy.scrollTo("top", anchor: .top) }
         }
     }
 
@@ -240,7 +240,7 @@ struct MemoLibraryView: View {
                                 .background(theme.panelBackground).clipShape(RoundedRectangle(cornerRadius: 5))
                         }
                     }
-                }.padding(.horizontal, 16).padding(.bottom, 8)
+                }.frame(height: 28).padding(.horizontal, 16).padding(.bottom, 8)
             }
             if let tag = model.draftTag {
                 HStack(spacing: 5) {
@@ -371,7 +371,8 @@ private struct MemoRecordCard: View {
             Text(displayText)
                 .font(.system(size: 14)).lineSpacing(5)
                 .foregroundStyle(theme.textPrimary).textSelection(.enabled)
-                .lineLimit(expanded ? nil : 9).frame(maxWidth: .infinity, alignment: .leading)
+                .lineLimit(expanded ? nil : 9).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
             if isLong {
                 Button(expanded ? "收起" : "展开全文") { expanded.toggle() }
                     .font(.system(size: 11, weight: .medium)).buttonStyle(.plain).foregroundStyle(theme.textSecondary)
@@ -386,7 +387,7 @@ private struct MemoRecordCard: View {
                                 .background(theme.panelBackground).clipShape(RoundedRectangle(cornerRadius: 4))
                         }
                     }
-                }
+                }.frame(height: 24)
             }
         }
         .padding(20).frame(maxWidth: .infinity, alignment: .leading)

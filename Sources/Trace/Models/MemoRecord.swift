@@ -66,12 +66,16 @@ struct MemoTagNode: Identifiable {
     var name: String { path.components(separatedBy: "/").last ?? path }
 
     static func tree(counts: [String: Int], parent: String = "") -> [MemoTagNode] {
-        counts.keys.filter { path in
-            let components = path.components(separatedBy: "/")
-            return components.dropLast().joined(separator: "/") == parent
+        var descendants: [String: [String]] = [:]
+        for path in counts.keys where !path.isEmpty {
+            let ancestor = path.components(separatedBy: "/").dropLast().joined(separator: "/")
+            descendants[ancestor, default: []].append(path)
         }
-        .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-        .map { path in MemoTagNode(path: path, count: counts[path] ?? 0, children: tree(counts: counts, parent: path)) }
+        func nodes(under ancestor: String) -> [MemoTagNode] {
+            (descendants[ancestor] ?? []).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+                .map { path in MemoTagNode(path: path, count: counts[path] ?? 0, children: nodes(under: path)) }
+        }
+        return nodes(under: parent)
     }
 }
 

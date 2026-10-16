@@ -7,6 +7,8 @@ final class MemoLibraryModel: ObservableObject {
     @Published private(set) var records: [MemoRecord] = []
     @Published private(set) var filteredRecords: [MemoRecord] = []
     @Published private(set) var tagCounts: [String: Int] = [:]
+    @Published private(set) var tagTree: [MemoTagNode] = []
+    @Published private(set) var untaggedCount = 0
     @Published private(set) var fileCount = 0
     @Published private(set) var isLoading = false
     @Published private(set) var hasLoaded = false
@@ -70,7 +72,7 @@ final class MemoLibraryModel: ObservableObject {
     func reload() {
         if isLoading { needsReload = true; return }
         guard settings.hasValidVaultPath else {
-            records = []; filteredRecords = []; tagCounts = [:]; fileCount = 0
+            records = []; filteredRecords = []; tagCounts = [:]; tagTree = []; untaggedCount = 0; fileCount = 0
             hasLoaded = true
             return
         }
@@ -86,11 +88,14 @@ final class MemoLibraryModel: ObservableObject {
                     if self.records != snapshot.records {
                         self.records = snapshot.records
                         self.tagCounts = snapshot.tagCounts
+                        self.tagTree = MemoTagNode.tree(counts: self.tagCounts)
+                        self.untaggedCount = snapshot.records.filter { $0.tags.isEmpty }.count
                         self.updateFilter()
                     }
-                    self.fileCount = snapshot.fileCount
-                    self.warning = snapshot.warnings.isEmpty ? nil : snapshot.warnings.joined(separator: "；")
-                    self.hasLoaded = true
+                    if self.fileCount != snapshot.fileCount { self.fileCount = snapshot.fileCount }
+                    let warning = snapshot.warnings.isEmpty ? nil : snapshot.warnings.joined(separator: "；")
+                    if self.warning != warning { self.warning = warning }
+                    if !self.hasLoaded { self.hasLoaded = true }
                 }
                 if self.needsReload {
                     self.needsReload = false
