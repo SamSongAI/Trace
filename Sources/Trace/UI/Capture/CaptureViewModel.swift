@@ -9,6 +9,7 @@ final class CaptureViewModel: ObservableObject {
     @Published var pastedImagePaths: [String] = []
     @Published var pastedImageMarkdowns: [String] = []
     @Published var isSending: Bool = false
+    @Published var isAgentPresented: Bool = false
 
     func resetInput() {
         text = ""

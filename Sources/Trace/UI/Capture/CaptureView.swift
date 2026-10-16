@@ -28,12 +28,11 @@ struct CaptureView: View {
     @State private var sectionGridWidth: CGFloat = 0
     @State private var threadGridWidth: CGFloat = 0
     @State private var previewImagePath: String?
-    @State private var showAgentChat: Bool = false
     @State private var showAgentSidebar: Bool = false
     @StateObject private var agentViewModel: AgentChatViewModel
 
     private var currentMode: NoteWriteMode {
-        if showAgentChat { return .agent }
+        if viewModel.isAgentPresented { return .agent }
         return settings.noteWriteMode == .thread ? .thread : .dimension
     }
 
@@ -70,12 +69,12 @@ struct CaptureView: View {
             VStack(spacing: 0) {
                 header
                 Divider().overlay(theme.border)
-                if showAgentChat {
+                if viewModel.isAgentPresented {
                     AgentChatView(
                         viewModel: agentViewModel,
                         settings: settings,
                         theme: theme,
-                        isPresented: $showAgentChat
+                        isPresented: $viewModel.isAgentPresented
                     )
                     .frame(minHeight: 200)
                 } else {
@@ -135,7 +134,7 @@ struct CaptureView: View {
                 }
             }
 
-            if showAgentSidebar && showAgentChat {
+            if showAgentSidebar && viewModel.isAgentPresented {
                 AgentSidebarView(
                     viewModel: agentViewModel,
                     theme: theme,
@@ -201,12 +200,12 @@ struct CaptureView: View {
             } label: {
                 Image(systemName: "brain.head.profile")
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(showAgentChat ? theme.accent : theme.iconMuted)
+                    .foregroundStyle(viewModel.isAgentPresented ? theme.accent : theme.iconMuted)
             }
             .buttonStyle(.plain)
             .help(L10n.aiAgentTooltip)
 
-            if showAgentChat {
+            if viewModel.isAgentPresented {
                 Button {
                     withAnimation(.easeInOut(duration: 0.2)) {
                         showAgentSidebar.toggle()
@@ -236,14 +235,14 @@ struct CaptureView: View {
     }
 
     private func cycleMode() {
-        if showAgentChat {
+        if viewModel.isAgentPresented {
             Task { await agentViewModel.endSession() }
-            showAgentChat = false
+            viewModel.isAgentPresented = false
             settings.noteWriteMode = .dimension
         } else if settings.noteWriteMode == .dimension {
             settings.noteWriteMode = .thread
         } else {
-            showAgentChat = true
+            viewModel.isAgentPresented = true
         }
     }
 

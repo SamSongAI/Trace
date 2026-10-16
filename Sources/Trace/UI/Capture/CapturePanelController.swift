@@ -26,19 +26,21 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
     private let writer: DailyNoteWriter
     private lazy var clipboardImageWriter = ClipboardImageWriter(settings: settings)
 
-    private let viewModel = CaptureViewModel()
+    private let viewModel: CaptureViewModel
     private let minimumPanelSize = NSSize(width: 360, height: 240)
     private var panel: CapturePanel?
     private var localKeyMonitor: Any?
     private var previousFrontmostApplication: NSRunningApplication?
     private var cancellables: Set<AnyCancellable> = []
 
-    init(settings: AppSettings, writer: DailyNoteWriter) {
+    init(settings: AppSettings, writer: DailyNoteWriter, viewModel: CaptureViewModel = CaptureViewModel()) {
         self.settings = settings
         self.writer = writer
+        self.viewModel = viewModel
         super.init()
         bindPinnedBehavior()
         bindSectionState()
+        bindDraftState()
     }
 
     func toggle() {
@@ -155,6 +157,11 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             ) {
                 NotificationCenter.default.post(name: .traceCycleMode, object: nil)
                 return nil
+            }
+
+            // Chat input must never save the note draft hidden behind it.
+            if viewModel.isAgentPresented {
+                return event
             }
 
             if matchesShortcut(
@@ -301,7 +308,10 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         return intersection.width * intersection.height
     }
 
-    private func saveCurrentNote(mode: DailyNoteSaveMode = .createNewEntry) {
+    func saveCurrentNote(mode: DailyNoteSaveMode = .createNewEntry) {
+        guard !viewModel.isSending, !viewModel.isAgentPresented,
+              settings.noteWriteMode != .agent else { return }
+
         // Flush any in-progress IME composition before reading text.
         panel?.makeFirstResponder(nil)
 
@@ -309,15 +319,18 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
 
         guard !trimmedText.isEmpty else {
             viewModel.showToast(L10n.emptyNotSaved)
+            NotificationCenter.default.post(name: .traceFocusInput, object: nil)
             return
         }
 
         // Validate thread selection for thread mode
         if settings.noteWriteMode == .thread && viewModel.selectedThread == nil {
             viewModel.showToast(L10n.noThreadSelected)
+            NotificationCenter.default.post(name: .traceFocusInput, object: nil)
             return
         }
 
+        viewModel.isSending = true
         do {
             let targetSection: NoteSection = settings.noteWriteMode == .dimension ? viewModel.selectedSection : .note
             try writer.save(
@@ -342,17 +355,19 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             }
             viewModel.showToast(String(format: L10n.savedTo, destinationName))
 
+            // Clear only the text that was just written. Feedback must not clear a later draft.
+            viewModel.resetInput()
+
             viewModel.beginSendAnimation { [weak self] in
                 guard let self else { return }
-                self.viewModel.resetInput()
-                self.settings.draftText = ""
-                if self.viewModel.pinned {
+                if self.viewModel.pinned || !self.viewModel.text.isEmpty {
                     NotificationCenter.default.post(name: .traceFocusInput, object: nil)
                 } else {
                     self.hide(restoreDelay: 0.08)
                 }
             }
         } catch {
+            viewModel.isSending = false
             showError(error.localizedDescription)
         }
     }
@@ -367,7 +382,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         alert.messageText = L10n.saveFailed
         alert.informativeText = message
         alert.alertStyle = .warning
-        alert.beginSheetModal(for: panel)
+        alert.beginSheetModal(for: panel) { _ in
+            NotificationCenter.default.post(name: .traceFocusInput, object: nil)
+        }
     }
 
     private func markdownForPastedImages(_ images: [NSImage]) -> [String] {
@@ -424,6 +441,31 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             .receive(on: RunLoop.main)
             .sink { [weak self] pinned in
                 self?.panel?.hidesOnDeactivate = !pinned
+            }
+            .store(in: &cancellables)
+    }
+
+    private func bindDraftState() {
+        viewModel.$text
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] text in
+                self?.settings.draftText = text
+            }
+            .store(in: &cancellables)
+
+        viewModel.$selectedSection
+            .dropFirst()
+            .sink { [weak self] section in
+                self?.settings.lastUsedSectionIndex = section.index
+            }
+            .store(in: &cancellables)
+
+        viewModel.$selectedThread
+            .dropFirst()
+            .compactMap { $0 }
+            .sink { [weak self] thread in
+                self?.settings.setLastUsedThread(thread)
             }
             .store(in: &cancellables)
     }
