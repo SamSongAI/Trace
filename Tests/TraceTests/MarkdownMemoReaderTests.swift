@@ -71,6 +71,44 @@ final class MarkdownMemoReaderTests: XCTestCase {
         XCTAssertEqual(Set(MemoTags.extract(from: text)), ["产品/设计", "阅读"])
     }
 
+    func testNestedCodeFencesRemainInTheirOriginalRecord() throws {
+        let body = "思考\n```swift\nlet color = \"#FFFFFF\"\n```\n正文 #产品"
+        for style in DailyEntryThemePreset.allCases {
+            let context = try makeContext(style: style)
+            defer { context.cleanUp() }
+            let daily = DailyNoteWriter(settings: context.settings)
+            try daily.save(text: body, to: .note, now: date)
+            try daily.save(text: "后一条", to: .note, now: date.addingTimeInterval(120))
+            let dailyRecords = try read(daily.dailyNoteFileURL(for: date), kind: .daily)
+            XCTAssertEqual(dailyRecords.count, 2, "\(style)")
+            XCTAssertTrue(dailyRecords.contains(where: { $0.text == body }), "\(style)")
+            let thread = ThreadConfig(name: "研究", targetFile: "thread.md")
+            let threadWriter = ThreadWriter(settings: context.settings)
+            try threadWriter.save(text: body, to: thread, now: date)
+            try threadWriter.save(text: "后一条", to: thread, now: date.addingTimeInterval(120))
+            let threadRecords = try read(threadWriter.threadFileURL(for: thread), kind: .thread("研究"))
+            XCTAssertEqual(threadRecords.count, 2, "\(style)")
+            XCTAssertTrue(threadRecords.contains(where: { $0.text == body }), "\(style)")
+        }
+    }
+
+    func testPlainMarkdownHeadingAndLeadingCodeFenceRemainInTheBody() throws {
+        let context = try makeContext(style: .plainTextTimestamp)
+        defer { context.cleanUp() }
+        let daily = DailyNoteWriter(settings: context.settings)
+        let body = "# 正文中的标题\n保留原文 #产品"
+        try daily.save(text: body, to: .note, now: date)
+        XCTAssertEqual(try read(daily.dailyNoteFileURL(for: date), kind: .daily).first?.text, body)
+        let thread = ThreadConfig(name: "研究", targetFile: "code.md")
+        let threadWriter = ThreadWriter(settings: context.settings)
+        let code = "```\nlet value = 1\n```\n代码之后的文字"
+        try threadWriter.save(text: code, to: thread, now: date)
+        try threadWriter.save(text: "新记录", to: thread, now: date.addingTimeInterval(60))
+        let records = try read(threadWriter.threadFileURL(for: thread), kind: .thread("研究"))
+        XCTAssertEqual(records.count, 2)
+        XCTAssertTrue(records.contains(where: { $0.text == code }))
+    }
+
     func testSearchCombinesWordsAndParentTagFilterWithoutCountingARecordTwice() {
         let url = URL(fileURLWithPath: "/tmp/记录.md")
         let memo = MemoRecord(text: "SwiftUI 中文输入体验", date: date, fileURL: url, sourceName: "记录.md", tags: ["产品/设计", "产品/研究"])
@@ -100,6 +138,23 @@ final class MarkdownMemoReaderTests: XCTestCase {
         XCTAssertEqual(scanner.scan(configuration).records.count, 2)
         try FileManager.default.removeItem(at: url)
         XCTAssertTrue(scanner.scan(configuration).records.isEmpty)
+    }
+
+    func testSameMinuteRecordsKeepNewestFirst() throws {
+        let context = try makeContext(style: .plainTextTimestamp)
+        defer { context.cleanUp() }
+        let writer = DailyNoteWriter(settings: context.settings)
+        try writer.save(text: "第一条", to: .note, now: date)
+        try writer.save(text: "第二条", to: .note, now: date)
+        let configuration = MemoLibraryConfiguration(dailyDirectory: try writer.dailyNoteFileURL(for: date).deletingLastPathComponent())
+        XCTAssertEqual(MemoLibraryScanner().scan(configuration).records.map(\.text), ["第二条", "第一条"])
+    }
+
+    func testOrdinaryDocumentHeadingDoesNotBecomeAnAccidentalTag() {
+        let markdown = "# 一篇普通文章\n\n这里没有标签，也不是捕获分类。"
+        let records = MarkdownMemoReader().records(in: markdown, fileURL: URL(fileURLWithPath: "/tmp/article.md"), kind: .daily, fallbackDate: date)
+        XCTAssertEqual(records.first?.text, markdown)
+        XCTAssertTrue(records.first?.tags.isEmpty == true)
     }
 
     private func read(_ url: URL, kind: MemoFileKind) throws -> [MemoRecord] {

@@ -365,6 +365,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             )
             viewModel.lastSavedURL = destination
             viewModel.destinationURL = destination
+            NotificationCenter.default.post(name: .traceNotesChanged, object: nil)
             settings.lastUsedSectionIndex = viewModel.selectedSection.index
             if let thread = viewModel.selectedThread {
                 settings.setLastUsedThread(thread)

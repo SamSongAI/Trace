@@ -5,4 +5,8 @@ extension Notification.Name {
     static let traceOpenSettings = Notification.Name("trace.openSettings")
     static let traceCycleMode = Notification.Name("trace.cycleMode")
     static let traceSubmitAgent = Notification.Name("trace.submitAgent")
+    static let traceNotesChanged = Notification.Name("trace.notesChanged")
+    static let traceOpenLibrary = Notification.Name("trace.openLibrary")
+    static let traceLibraryFocusSearch = Notification.Name("trace.libraryFocusSearch")
+    static let traceLibrarySubmit = Notification.Name("trace.librarySubmit")
 }

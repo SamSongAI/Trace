@@ -10,6 +10,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let settingsNavigation = SettingsNavigation()
 
     private lazy var writer = DailyNoteWriter(settings: settings)
+    private lazy var libraryModel = MemoLibraryModel(settings: settings)
+    private var libraryWindowController: LibraryWindowController?
     private lazy var panelController = CapturePanelController(
         settings: settings,
         writer: writer
@@ -36,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             name: .traceOpenSettings,
             object: nil
         )
+        NotificationCenter.default.addObserver(self, selector: #selector(openLibraryFromMenu), name: .traceOpenLibrary, object: nil)
 
         DispatchQueue.main.async { [weak self] in
             self?.presentInitialSurface()
@@ -54,16 +57,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         openSettingsWindow()
     }
 
-    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag {
-            showCapturePanel()
+    func showLibraryWindow() {
+        panelController.hide(restoreFocus: false)
+        if libraryWindowController == nil {
+            libraryWindowController = LibraryWindowController(settings: settings, model: libraryModel,
+                onQuickCapture: { [weak self] in self?.showCapturePanel() },
+                onSettings: { [weak self] in self?.openSettingsWindow() })
         }
+        libraryWindowController?.present()
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showLibraryWindow()
         return true
     }
 
     @objc private func toggleCapturePanel() {
         panelController.toggle()
     }
+
+    @objc private func openLibraryFromMenu() { showLibraryWindow() }
 
     @objc private func openSettingsFromMenu(_ notification: Notification) {
         openSettingsWindow(page: notification.object as? SettingsPage)
@@ -93,11 +106,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         let menu = NSMenu()
-        menu.addItem(NSMenuItem(title: "New Note", action: #selector(toggleCapturePanel), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "打开主窗口", action: #selector(openLibraryFromMenu), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "快速捕获", action: #selector(toggleCapturePanel), keyEquivalent: ""))
         menu.addItem(NSMenuItem.separator())
-        menu.addItem(NSMenuItem(title: "Settings…", action: #selector(openSettingsFromMenu), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "设置…", action: #selector(openSettingsFromMenu), keyEquivalent: ""))
         menu.addItem(NSMenuItem.separator())
-        menu.addItem(NSMenuItem(title: "Quit \(BrandAssets.displayName)", action: #selector(quitApplication), keyEquivalent: "q"))
+        menu.addItem(NSMenuItem(title: "退出 \(BrandAssets.displayName)", action: #selector(quitApplication), keyEquivalent: "q"))
 
         menu.items.forEach { $0.target = self }
         item.menu = menu
@@ -120,12 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func presentInitialSurface() {
-        if !settings.hasValidVaultPath {
-            openSettingsWindow()
-            return
-        }
-
-        showCapturePanel()
+        showLibraryWindow()
     }
 
     private func openSettingsWindow(page: SettingsPage? = nil) {

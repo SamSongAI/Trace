@@ -55,6 +55,8 @@ enum SettingKeys {
     static let threadConfigs = "trace.threadConfigs"
     static let lastUsedThreadId = "trace.lastUsedThreadId"
     static let draftText = "trace.draftText"
+    static let libraryDraftText = "trace.libraryDraftText"
+    static let libraryDraftTag = "trace.libraryDraftTag"
     static let imageAssetsFolderName = "trace.imageAssetsFolderName"
     static let aiEnabled = "trace.aiEnabled"
     static let aiApiKey = "trace.aiApiKey"
@@ -500,6 +502,16 @@ final class AppSettings: ObservableObject {
                 defaults.set(newValue, forKey: SettingKeys.draftText)
             }
         }
+    }
+
+    var libraryDraftText: String {
+        get { defaults.string(forKey: SettingKeys.libraryDraftText) ?? "" }
+        set { defaults.set(newValue, forKey: SettingKeys.libraryDraftText) }
+    }
+
+    var libraryDraftTag: String? {
+        get { defaults.string(forKey: SettingKeys.libraryDraftTag) }
+        set { defaults.set(newValue, forKey: SettingKeys.libraryDraftTag) }
     }
 
     init(

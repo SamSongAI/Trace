@@ -7,7 +7,8 @@ enum MemoFileKind: Equatable {
 
 /// A read-only projection of Markdown. Rebuilding this projection never rewrites a note.
 struct MarkdownMemoReader {
-    func records(in markdown: String, fileURL: URL, kind: MemoFileKind, fallbackDate: Date) -> [MemoRecord] {
+    func records(in markdown: String, fileURL: URL, kind: MemoFileKind, fallbackDate: Date,
+                 sectionTitles: Set<String> = Set(NoteSection.defaultTitles + NoteSection.legacyDefaultTitles)) -> [MemoRecord] {
         var lines = markdown.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
         if lines.first == "---", let end = lines.dropFirst().firstIndex(of: "---") {
             lines.removeFirst(end + 1)
@@ -15,7 +16,7 @@ struct MarkdownMemoReader {
         var section: String?
         if case .thread(let name) = kind { section = name }
         var block: [String] = []
-        var fence: (character: Character, length: Int)?
+        var fence: (character: Character, length: Int, storageWrapper: Bool)?
         var headingDate: Date?
         var result: [MemoRecord] = []
         var occurrences: [String: Int] = [:]
@@ -44,14 +45,24 @@ struct MarkdownMemoReader {
             let occurrence = occurrences[key, default: 0]
             occurrences[key] = occurrence + 1
             result.append(MemoRecord(text: text, date: date, fileURL: fileURL,
-                                     sourceName: fileURL.lastPathComponent, tags: tags, occurrence: occurrence))
+                                     sourceName: fileURL.lastPathComponent, tags: tags, occurrence: occurrence, sourceOrder: result.count))
         }
 
         for (index, line) in lines.enumerated() {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if let active = fence {
                 block.append(line)
-                if trimmed.allSatisfy({ $0 == active.character }), trimmed.count >= active.length {
+                var canClose = true
+                if active.storageWrapper {
+                    switch kind {
+                    case .daily:
+                        canClose = block.dropLast().last.flatMap(timestamp) != nil
+                    case .thread:
+                        let next = lines.dropFirst(index + 1).first(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty })
+                        canClose = next == nil || (next!.hasPrefix("## ") && timestamp(String(next!.dropFirst(3))) != nil)
+                    }
+                }
+                if canClose, trimmed.allSatisfy({ $0 == active.character }), trimmed.count >= active.length {
                     fence = nil
                     if case .daily = kind, trim(Array(block.dropLast())).last.flatMap(timestamp) != nil { emit() }
                 }
@@ -59,7 +70,8 @@ struct MarkdownMemoReader {
             }
             if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
                 let character = trimmed.first!
-                fence = (character, trimmed.prefix(while: { $0 == character }).count)
+                let wrapper = trimmed == "```" && trim(block).isEmpty && isStorageWrapper(after: index, lines: lines, kind: kind, headingDate: headingDate)
+                fence = (character, trimmed.prefix(while: { $0 == character }).count, wrapper)
                 block.append(line)
                 continue
             }
@@ -70,9 +82,12 @@ struct MarkdownMemoReader {
             }
             if line.hasPrefix("# "), trim(block).isEmpty {
                 if case .daily = kind {
-                    emit()
-                    section = String(line.dropFirst(2)).trimmingCharacters(in: .whitespaces)
-                    continue
+                    let title = String(line.dropFirst(2)).trimmingCharacters(in: .whitespaces)
+                    if sectionTitles.contains(title) {
+                        emit()
+                        section = title
+                        continue
+                    }
                 } else if headingDate == nil {
                     continue
                 }
@@ -90,6 +105,20 @@ struct MarkdownMemoReader {
     private func trim(_ lines: [String]) -> [String] {
         Array(lines.drop(while: { $0.trimmingCharacters(in: .whitespaces).isEmpty })
             .reversed().drop(while: { $0.trimmingCharacters(in: .whitespaces).isEmpty }).reversed())
+    }
+
+    private func isStorageWrapper(after index: Int, lines: [String], kind: MemoFileKind, headingDate: Date?) -> Bool {
+        if case .thread = kind {
+            guard headingDate != nil else { return false }
+            let body = lines.dropFirst(index + 1).prefix(while: { !$0.hasPrefix("## ") || timestamp(String($0.dropFirst(3))) == nil })
+            return body.last(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) == "```"
+        }
+        for candidate in (index + 1)..<lines.count where timestamp(lines[candidate]) != nil {
+            let next = lines.dropFirst(candidate + 1).first(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty })
+            if next == "---" { continue }
+            return next == "```"
+        }
+        return false
     }
 
     private func unquote(_ line: String) -> String {

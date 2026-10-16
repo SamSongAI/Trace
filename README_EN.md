@@ -23,14 +23,14 @@ Every `⌘Tab` to your note app fragments your attention. The context switch cos
 
 **Trace solves this at the OS level.** One hotkey summons a floating panel. Type your thought, press `⌘Enter`, it's written to a local Markdown file. You never left your work.
 
-This isn't another note-taking app. It's an **attention protection tool**.
+After capture, browse, filter by tag, and search in the main window. Both surfaces use the same local Markdown files.
 
 **Design principles:**
 
-- **Capture before organize** — Save the thought first. Sorting is your note app's job
+- **Capture before organize** — Save the thought first, then find it through tags and search
 - **Zero friction** — Global hotkey, no load time, no extra steps
 - **Local first** — No accounts, no cloud, no telemetry. Your files stay on your disk
-- **Do one thing well** — No editor, no knowledge base. Just capture, done right
+- **Find it again** — Capture, browsing, and search work with the same local records
 
 ## 2. Features
 
@@ -40,13 +40,15 @@ Any App  ──hotkey──▶  Trace Panel  ──⌘Enter──▶  Local .md 
 ```
 
 - **Global hotkey** — Summon the capture panel from any app, fully customizable
-- **Diary / Thread / Document mode** — Diary appends to today's file; Thread appends by topic to a chosen thread file; Document creates a standalone .md. Cycle modes with `⇧Tab`
+- **Main window (macOS)** — Tags on the left, a composer and chronological feed on the right. Closing the window keeps quick capture available
+- **Tags and search (macOS)** — Inline `#tags`, nested `#parent/child` tags, completion, and keyword search. Press `⌘K` to search
+- **Daily / Topic modes** — Quick capture writes to the daily file or a configured topic file; switch with `⇧Tab`. The main composer always writes daily Markdown without changing the panel's mode
 - **Custom categories** — Configurable buttons (e.g. "Ideas", "Tasks", "Links") that map to headings in your daily file
 - **Thread management** — Preconfigure thread targets for ongoing topics, projects, or problem tracks
-- **Separate paths** — Diary and documents can point to different folders
+- **Shared local files** — The feed reads the daily folder and configured topic files, recognizes existing categories and entry styles, and refreshes after external edits
 - **Pin mode** — Panel stays open after save for rapid-fire capture
 - **Native macOS** — SwiftUI + AppKit. Not Electron, not a web wrapper
-- **Zero network** — No accounts, no telemetry, no cloud. Your data is yours
+- **Local reading and search** — Capture, browsing, and search work offline. The AI assistant is optional
 
 ## 3. Use with Obsidian
 
@@ -87,7 +89,9 @@ If you use Thread mode, you can also point thread files at any Markdown path ins
 | `⌘N` | Open capture panel (customizable) |
 | `⌘Enter` | Save |
 | `⌘⇧Enter` | Append to last entry |
-| `⇧Tab` | Cycle Diary / Thread / Document mode |
+| `⇧Tab` | Switch daily / topic mode in quick capture |
+| `⌘K` / `⌘F` | Search in the main window |
+| `⌘0` | Open the main window |
 | `⌘P` | Toggle Pin mode |
 | `⌘1-9` | Switch categories or threads |
 | `Esc` | Dismiss |
@@ -135,7 +139,7 @@ Run migration tests with `python3 -m unittest discover -s scripts/tests -v`.
 
 ### Build from source (macOS)
 
-Requires Swift 6 / Xcode 16 or newer. Run `./scripts/trace.sh check` to build and test, or `./scripts/trace.sh install` to build and install. The first build needs network access for Swift Package Manager dependencies.
+Requires full Xcode 16 or newer with its Swift 6 toolchain and SwiftUI macro plugins. Command Line Tools alone cannot build the component library. Run `./scripts/trace.sh check` to build and test, or `./scripts/trace.sh install` to build and install. The first build needs network access for Swift Package Manager dependencies.
 
 Settings sections, buttons and toggles use [Luminare](https://github.com/MrKai77/Luminare), adapted to `TraceTheme` through `TraceSettingsComponents`. The dependency is pinned to commit `7958d31`; `Package.resolved` locks the dependency graph. Third-party licenses ship in the app resources; see `Sources/Trace/Resources/ThirdPartyNotices.txt`.
 

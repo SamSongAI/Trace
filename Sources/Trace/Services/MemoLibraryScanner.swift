@@ -8,12 +8,14 @@ struct MemoLibraryConfiguration: Equatable {
     let dailyDirectory: URL
     let dateFormat: String
     let threads: [ThreadSource]
+    let sectionTitles: Set<String>
 
     init(settings: AppSettings) {
         let root = URL(fileURLWithPath: settings.vaultPath, isDirectory: true)
         let folder = settings.dailyFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
         dailyDirectory = root.appendingPathComponent(folder.isEmpty ? "Daily" : folder, isDirectory: true)
         dateFormat = settings.dailyFileDateFormat
+        sectionTitles = Set(settings.sectionTitles + NoteSection.defaultTitles + NoteSection.legacyDefaultTitles)
         let writer = ThreadWriter(settings: settings)
         threads = settings.threadConfigs.compactMap { thread in
             guard let url = try? writer.threadFileURL(for: thread) else { return nil }
@@ -21,10 +23,12 @@ struct MemoLibraryConfiguration: Equatable {
         }
     }
 
-    init(dailyDirectory: URL, dateFormat: String = "yyyy-MM-dd", threads: [ThreadSource] = []) {
+    init(dailyDirectory: URL, dateFormat: String = "yyyy-MM-dd", threads: [ThreadSource] = [],
+         sectionTitles: Set<String> = Set(NoteSection.defaultTitles + NoteSection.legacyDefaultTitles)) {
         self.dailyDirectory = dailyDirectory
         self.dateFormat = dateFormat
         self.threads = threads
+        self.sectionTitles = sectionTitles
     }
 }
 
@@ -56,11 +60,13 @@ final class MemoLibraryScanner {
         let records: [MemoRecord]
     }
     private var cache: [URL: CachedFile] = [:]
+    private var previousConfiguration: MemoLibraryConfiguration?
     private let fileManager: FileManager
 
     init(fileManager: FileManager = .default) { self.fileManager = fileManager }
 
     func scan(_ configuration: MemoLibraryConfiguration) -> MemoLibrarySnapshot {
+        if configuration != previousConfiguration { cache.removeAll(); previousConfiguration = configuration }
         var snapshot = MemoLibrarySnapshot()
         var sources: [URL: MemoFileKind] = [:]
         var enumerationFailed = false
@@ -93,7 +99,7 @@ final class MemoLibraryScanner {
                 } else {
                     let markdown = try String(contentsOf: url, encoding: .utf8)
                     let date = fallbackDate(for: url, configuration: configuration) ?? modified
-                    let records = MarkdownMemoReader().records(in: markdown, fileURL: url, kind: kind, fallbackDate: date)
+                    let records = MarkdownMemoReader().records(in: markdown, fileURL: url, kind: kind, fallbackDate: date, sectionTitles: configuration.sectionTitles)
                     cache[url] = CachedFile(modified: modified, size: size, kind: kind, records: records)
                     snapshot.records += records
                 }
@@ -106,6 +112,7 @@ final class MemoLibraryScanner {
         cache = cache.filter { sources[$0.key] != nil }
         snapshot.records.sort {
             if $0.date != $1.date { return $0.date > $1.date }
+            if $0.fileURL == $1.fileURL { return $0.sourceOrder < $1.sourceOrder }
             return $0.id < $1.id
         }
         return snapshot

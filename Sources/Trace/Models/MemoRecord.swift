@@ -9,12 +9,14 @@ struct MemoRecord: Identifiable, Equatable {
     let sourceName: String
     let tags: [String]
     let searchText: String
+    let sourceOrder: Int
 
-    init(text: String, date: Date, fileURL: URL, sourceName: String, tags: [String], occurrence: Int = 0) {
+    init(text: String, date: Date, fileURL: URL, sourceName: String, tags: [String], occurrence: Int = 0, sourceOrder: Int = 0) {
         self.text = text
         self.date = date
         self.fileURL = fileURL
         self.sourceName = sourceName
+        self.sourceOrder = sourceOrder
         self.tags = Array(Set(tags)).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         let fingerprint = "\(date.timeIntervalSince1970)\n\(self.tags.joined(separator: "\n"))\n\(text)"
         let digest = SHA256.hash(data: Data(fingerprint.utf8)).map { String(format: "%02x", $0) }.joined()

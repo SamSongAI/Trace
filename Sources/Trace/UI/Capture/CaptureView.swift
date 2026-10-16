@@ -226,6 +226,18 @@ struct CaptureView: View {
             Spacer()
 
             Button {
+                NotificationCenter.default.post(name: .traceOpenLibrary, object: nil)
+            } label: {
+                Image(systemName: "rectangle.split.2x1")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(theme.iconMuted)
+                    .frame(width: 24, height: 24)
+            }
+            .buttonStyle(.plain)
+            .help("打开主窗口")
+            .accessibilityLabel("打开主窗口")
+
+            Button {
                 viewModel.pinned.toggle()
             } label: {
                 Image(systemName: viewModel.pinned ? "pin.fill" : "pin")
