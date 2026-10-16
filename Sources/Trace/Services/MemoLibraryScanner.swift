@@ -1,0 +1,124 @@
+import Foundation
+
+struct MemoLibraryConfiguration: Equatable {
+    struct ThreadSource: Equatable {
+        let url: URL
+        let name: String
+    }
+    let dailyDirectory: URL
+    let dateFormat: String
+    let threads: [ThreadSource]
+
+    init(settings: AppSettings) {
+        let root = URL(fileURLWithPath: settings.vaultPath, isDirectory: true)
+        let folder = settings.dailyFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
+        dailyDirectory = root.appendingPathComponent(folder.isEmpty ? "Daily" : folder, isDirectory: true)
+        dateFormat = settings.dailyFileDateFormat
+        let writer = ThreadWriter(settings: settings)
+        threads = settings.threadConfigs.compactMap { thread in
+            guard let url = try? writer.threadFileURL(for: thread) else { return nil }
+            return ThreadSource(url: url, name: thread.name)
+        }
+    }
+
+    init(dailyDirectory: URL, dateFormat: String = "yyyy-MM-dd", threads: [ThreadSource] = []) {
+        self.dailyDirectory = dailyDirectory
+        self.dateFormat = dateFormat
+        self.threads = threads
+    }
+}
+
+struct MemoLibrarySnapshot {
+    var records: [MemoRecord] = []
+    var fileCount = 0
+    var warnings: [String] = []
+
+    var tagCounts: [String: Int] {
+        var counts: [String: Int] = [:]
+        for record in records {
+            var paths = Set<String>()
+            for tag in record.tags {
+                let parts = tag.components(separatedBy: "/")
+                for length in 1...parts.count { paths.insert(parts.prefix(length).joined(separator: "/")) }
+            }
+            for path in paths { counts[path, default: 0] += 1 }
+        }
+        return counts
+    }
+}
+
+/// Confined to the store's serial queue. File metadata avoids re-parsing unchanged notes.
+final class MemoLibraryScanner {
+    private struct CachedFile {
+        let modified: Date
+        let size: Int
+        let kind: MemoFileKind
+        let records: [MemoRecord]
+    }
+    private var cache: [URL: CachedFile] = [:]
+    private let fileManager: FileManager
+
+    init(fileManager: FileManager = .default) { self.fileManager = fileManager }
+
+    func scan(_ configuration: MemoLibraryConfiguration) -> MemoLibrarySnapshot {
+        var snapshot = MemoLibrarySnapshot()
+        var sources: [URL: MemoFileKind] = [:]
+        var enumerationFailed = false
+        if fileManager.fileExists(atPath: configuration.dailyDirectory.path) {
+            let enumerator = fileManager.enumerator(at: configuration.dailyDirectory,
+                includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
+                options: [.skipsHiddenFiles, .skipsPackageDescendants], errorHandler: { _, _ in
+                    enumerationFailed = true
+                    return true
+                })
+            while let url = enumerator?.nextObject() as? URL {
+                guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]) else { continue }
+                if values.isSymbolicLink == true { enumerator?.skipDescendants(); continue }
+                if values.isRegularFile == true, url.pathExtension.lowercased() == "md" {
+                    sources[url.standardizedFileURL.resolvingSymlinksInPath()] = .daily
+                }
+            }
+        }
+        if enumerationFailed { snapshot.warnings.append("部分每日笔记无法读取，请检查文件访问权限。") }
+        for thread in configuration.threads where fileManager.fileExists(atPath: thread.url.path) {
+            sources[thread.url.standardizedFileURL.resolvingSymlinksInPath()] = .thread(thread.name)
+        }
+        for (url, kind) in sources {
+            do {
+                let attributes = try fileManager.attributesOfItem(atPath: url.path)
+                let modified = attributes[.modificationDate] as? Date ?? .distantPast
+                let size = (attributes[.size] as? NSNumber)?.intValue ?? 0
+                if let cached = cache[url], cached.modified == modified, cached.size == size, cached.kind == kind {
+                    snapshot.records += cached.records
+                } else {
+                    let markdown = try String(contentsOf: url, encoding: .utf8)
+                    let date = fallbackDate(for: url, configuration: configuration) ?? modified
+                    let records = MarkdownMemoReader().records(in: markdown, fileURL: url, kind: kind, fallbackDate: date)
+                    cache[url] = CachedFile(modified: modified, size: size, kind: kind, records: records)
+                    snapshot.records += records
+                }
+                snapshot.fileCount += 1
+            } catch {
+                snapshot.warnings.append("无法读取 \(url.lastPathComponent)")
+                cache[url] = nil
+            }
+        }
+        cache = cache.filter { sources[$0.key] != nil }
+        snapshot.records.sort {
+            if $0.date != $1.date { return $0.date > $1.date }
+            return $0.id < $1.id
+        }
+        return snapshot
+    }
+
+    private func fallbackDate(for url: URL, configuration: MemoLibraryConfiguration) -> Date? {
+        let root = configuration.dailyDirectory.standardizedFileURL.path + "/"
+        guard url.path.hasPrefix(root) else { return nil }
+        let name = String(url.deletingPathExtension().path.dropFirst(root.count))
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = configuration.dateFormat
+        formatter.isLenient = false
+        return formatter.date(from: name)
+    }
+}
