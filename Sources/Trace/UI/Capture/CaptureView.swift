@@ -22,6 +22,7 @@ private struct ThreadGridWidthPreferenceKey: PreferenceKey {
 struct CaptureView: View {
     @ObservedObject var viewModel: CaptureViewModel
     @ObservedObject var settings: AppSettings
+    let onSave: () -> Void
     let onPasteImages: (([NSImage]) -> [String])?
 
     @State private var inputFocused = false
@@ -44,9 +45,10 @@ struct CaptureView: View {
         settings.appTheme.capture
     }
 
-    init(viewModel: CaptureViewModel, settings: AppSettings, onPasteImages: (([NSImage]) -> [String])? = nil) {
+    init(viewModel: CaptureViewModel, settings: AppSettings, onSave: @escaping () -> Void, onPasteImages: (([NSImage]) -> [String])? = nil) {
         self.viewModel = viewModel
         self.settings = settings
+        self.onSave = onSave
         self.onPasteImages = onPasteImages
         let agentVM = AgentChatViewModel(settings: settings)
         _agentViewModel = StateObject(wrappedValue: agentVM)
@@ -85,11 +87,14 @@ struct CaptureView: View {
                     switch settings.noteWriteMode {
                     case .dimension:
                         modeFooter
+                            .disabled(viewModel.isSending)
                     case .thread:
                         threadFooter
+                            .disabled(viewModel.isSending)
                     case .agent:
                         EmptyView()
                     }
+                    captureActions
                 }
             }
             .frame(minWidth: 360, minHeight: 220)
@@ -161,11 +166,28 @@ struct CaptureView: View {
         .onChange(of: viewModel.text) { newText in
             viewModel.syncThumbnailsWithText(newText)
         }
+        .onChange(of: viewModel.isAgentPresented) { presented in
+            if !presented {
+                showAgentSidebar = false
+                agentViewModel.stop()
+                if settings.aiEnabled {
+                    Task { await agentViewModel.endSession() }
+                }
+                focusInputSoon()
+            }
+        }
+        .onChange(of: settings.aiEnabled) { enabled in
+            if !enabled { viewModel.isAgentPresented = false }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .traceFocusInput)) { _ in
             focusInputSoon()
         }
         .onReceive(NotificationCenter.default.publisher(for: .traceCycleMode)) { _ in
             cycleMode()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .traceSubmitAgent)) { _ in
+            guard viewModel.isAgentPresented else { return }
+            Task { await agentViewModel.send() }
         }
     }
 
@@ -177,11 +199,29 @@ struct CaptureView: View {
                 .foregroundStyle(theme.textPrimary)
                 .lineLimit(1)
 
-            Text(currentMode.compactTitle)
-                .font(.custom("Lora", size: 13))
-                .fontWeight(.regular)
-                .foregroundStyle(theme.textSecondary)
-                .lineLimit(1)
+            HStack(spacing: 2) {
+                ForEach(NoteWriteMode.allCases.filter { $0 != .agent }) { mode in
+                    Button {
+                        viewModel.isAgentPresented = false
+                        settings.noteWriteMode = mode
+                        focusInputSoon()
+                    } label: {
+                        Text(mode.compactTitle)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(currentMode == mode ? theme.textPrimary : theme.textSecondary)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 4)
+                            .background(currentMode == mode ? theme.surface : .clear)
+                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(currentMode == mode ? .isSelected : [])
+                }
+            }
+            .padding(2)
+            .background(theme.surface.opacity(0.5))
+            .clipShape(RoundedRectangle(cornerRadius: 7))
+            .help(L10n.captureModeHelp(KeyboardShortcut(keyCode: settings.modeToggleKeyCode, modifiers: settings.modeToggleModifiers).displayLabel))
 
             Spacer()
 
@@ -191,19 +231,27 @@ struct CaptureView: View {
                 Image(systemName: viewModel.pinned ? "pin.fill" : "pin")
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(viewModel.pinned ? theme.accent : theme.iconMuted)
+                    .frame(width: 24, height: 24)
             }
             .buttonStyle(.plain)
             .help(L10n.pinPanelHelp)
+            .accessibilityLabel(L10n.shortcutPinPanel)
+            .accessibilityAddTraits(viewModel.pinned ? .isSelected : [])
 
-            Button {
-                cycleMode()
-            } label: {
-                Image(systemName: "brain.head.profile")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(viewModel.isAgentPresented ? theme.accent : theme.iconMuted)
+            if settings.aiEnabled {
+                Button {
+                    viewModel.isAgentPresented.toggle()
+                } label: {
+                    Image(systemName: "brain.head.profile")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(viewModel.isAgentPresented ? theme.accent : theme.iconMuted)
+                        .frame(width: 24, height: 24)
+                }
+                .buttonStyle(.plain)
+                .help(viewModel.isAgentPresented ? L10n.closeAI : L10n.aiAgentTooltip)
+                .accessibilityLabel(viewModel.isAgentPresented ? L10n.closeAI : L10n.ai)
+                .accessibilityAddTraits(viewModel.isAgentPresented ? .isSelected : [])
             }
-            .buttonStyle(.plain)
-            .help(L10n.aiAgentTooltip)
 
             if viewModel.isAgentPresented {
                 Button {
@@ -214,9 +262,11 @@ struct CaptureView: View {
                     Image(systemName: "sidebar.left")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(showAgentSidebar ? theme.accent : theme.iconMuted)
+                        .frame(width: 24, height: 24)
                 }
                 .buttonStyle(.plain)
-                .help("History")
+                .help(L10n.captureHistory)
+                .accessibilityLabel(L10n.captureHistory)
             }
 
             Button {
@@ -225,25 +275,108 @@ struct CaptureView: View {
                 Image(systemName: "gearshape")
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(theme.iconMuted)
+                    .frame(width: 24, height: 24)
             }
             .buttonStyle(.plain)
             .help(L10n.settingsTooltip)
+            .accessibilityLabel(L10n.settingsTooltip)
         }
-        .padding(.horizontal, 16)
-        .frame(height: 36)
+        .padding(.horizontal, 12)
+        .frame(height: 40)
         .background(theme.chromeBackground)
+        .disabled(viewModel.isSending)
     }
 
     private func cycleMode() {
-        if viewModel.isAgentPresented {
-            Task { await agentViewModel.endSession() }
-            viewModel.isAgentPresented = false
-            settings.noteWriteMode = .dimension
-        } else if settings.noteWriteMode == .dimension {
-            settings.noteWriteMode = .thread
-        } else {
-            viewModel.isAgentPresented = true
+        viewModel.isAgentPresented = false
+        settings.noteWriteMode = settings.noteWriteMode == .thread ? .dimension : .thread
+        focusInputSoon()
+    }
+
+    private var captureIssue: String? {
+        if let issue = settings.vaultPathValidationIssue { return issue.message }
+        if settings.noteWriteMode == .thread, viewModel.selectedThread == nil { return L10n.noThreadSelected }
+        if viewModel.destinationURL == nil { return L10n.invalidTargetFolder }
+        return nil
+    }
+
+    private var destinationName: String {
+        settings.noteWriteMode == .thread
+            ? (viewModel.selectedThread?.name ?? "")
+            : settings.title(for: viewModel.selectedSection)
+    }
+
+    private var saveShortcutLabel: String {
+        KeyboardShortcut(keyCode: settings.sendNoteKeyCode, modifiers: settings.sendNoteModifiers).displayLabel
+    }
+
+    private var captureActions: some View {
+        VStack(spacing: 0) {
+            Divider().overlay(theme.border)
+            HStack(spacing: 10) {
+                if let issue = captureIssue {
+                    Text(issue)
+                        .font(.system(size: 11))
+                        .foregroundStyle(theme.textSecondary)
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    Button(L10n.openSettings) {
+                        NotificationCenter.default.post(name: .traceOpenSettings, object: SettingsPage.notes)
+                    }
+                    .buttonStyle(TraceSettingsButtonStyle(.primary, palette: settings.appTheme.settings))
+                } else {
+                    if let url = viewModel.destinationURL {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(viewModel.text.isEmpty && viewModel.lastSavedURL == url ? L10n.captureSaved : L10n.captureDestination(destinationName))
+                                .font(.system(size: 10))
+                                .foregroundStyle(theme.textSecondary)
+                            Text(url.lastPathComponent)
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(theme.textPrimary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .help(url.path)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel("\(L10n.captureDestination(destinationName))，\(url.path)")
+
+                        if FileManager.default.fileExists(atPath: url.path) {
+                            Button {
+                                if !NSWorkspace.shared.open(url) {
+                                    viewModel.showToast(L10n.openNoteFailed, duration: 4)
+                                }
+                            } label: {
+                                Image(systemName: "arrow.up.forward.app")
+                                    .font(.system(size: 13))
+                                    .frame(width: 24, height: 28)
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(theme.textSecondary)
+                            .help(L10n.openNote)
+                            .accessibilityLabel(L10n.openNote)
+                        }
+                    }
+
+                    Button(action: onSave) {
+                        HStack(spacing: 6) {
+                            Text(viewModel.isSending ? L10n.captureSaving : L10n.save)
+                            Text(saveShortcutLabel)
+                                .font(.system(size: 10))
+                                .opacity(0.7)
+                        }
+                    }
+                    .buttonStyle(TraceSettingsButtonStyle(.primary, palette: settings.appTheme.settings))
+                    .disabled(viewModel.isSending || viewModel.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .help(L10n.captureSaveHelp(saveShortcutLabel))
+                    .accessibilityLabel(L10n.save)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
         }
+        .background(theme.chromeBackground)
     }
 
     private var editor: some View {
@@ -254,6 +387,7 @@ struct CaptureView: View {
             theme: editorTheme,
             onPasteImages: onPasteImages
         )
+        .disabled(viewModel.isSending)
         .background(theme.panelBackground)
         .opacity(viewModel.isSending ? 0.3 : 1.0)
         .animation(.easeOut(duration: 0.2), value: viewModel.isSending)

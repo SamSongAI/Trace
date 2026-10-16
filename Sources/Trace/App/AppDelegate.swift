@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static let defaultActivationPolicy: NSApplication.ActivationPolicy = .accessory
 
     let settings = AppSettings.shared
+    let settingsNavigation = SettingsNavigation()
 
     private lazy var writer = DailyNoteWriter(settings: settings)
     private lazy var panelController = CapturePanelController(
@@ -31,7 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         NotificationCenter.default.addObserver(
             self,
-            selector: #selector(openSettingsFromMenu),
+            selector: #selector(openSettingsFromMenu(_:)),
             name: .traceOpenSettings,
             object: nil
         )
@@ -64,8 +65,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelController.toggle()
     }
 
-    @objc private func openSettingsFromMenu() {
-        openSettingsWindow()
+    @objc private func openSettingsFromMenu(_ notification: Notification) {
+        openSettingsWindow(page: notification.object as? SettingsPage)
     }
 
     @objc private func quitApplication() {
@@ -127,14 +128,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         showCapturePanel()
     }
 
-    private func openSettingsWindow() {
+    private func openSettingsWindow(page: SettingsPage? = nil) {
+        panelController.hide(restoreFocus: false)
+        if let page {
+            NSApp.keyWindow?.makeFirstResponder(nil)
+            settingsNavigation.selectedPage = page
+        }
         NSApp.activate(ignoringOtherApps: true)
         presentFallbackSettingsWindow()
     }
 
     private func presentFallbackSettingsWindow() {
         if settingsWindowController == nil {
-            let rootView = SettingsView(settings: settings)
+            let rootView = SettingsView(settings: settings, navigation: settingsNavigation)
             let hostingController = NSHostingController(rootView: rootView)
             let window = NSWindow(contentViewController: hostingController)
             window.title = "Trace Settings"

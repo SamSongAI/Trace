@@ -10,6 +10,8 @@ final class CaptureViewModel: ObservableObject {
     @Published var pastedImageMarkdowns: [String] = []
     @Published var isSending: Bool = false
     @Published var isAgentPresented: Bool = false
+    @Published var destinationURL: URL?
+    @Published var lastSavedURL: URL?
 
     func resetInput() {
         text = ""

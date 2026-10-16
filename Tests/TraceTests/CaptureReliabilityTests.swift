@@ -53,10 +53,37 @@ final class CaptureReliabilityTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: try context.writer.dailyNoteFileURL().path))
     }
 
+    func testMissingLibraryDoesNotCreateAMistypedRoot() throws {
+        let context = try makeContext()
+        let missingPath = context.settings.vaultPath + "/mistyped-library"
+        context.settings.vaultPath = missingPath
+        context.viewModel.text = "保留在草稿中，先修正保存位置"
+        context.controller.saveCurrentNote()
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: missingPath))
+        XCTAssertEqual(context.settings.draftText, "保留在草稿中，先修正保存位置")
+        XCTAssertFalse(context.viewModel.isSending)
+    }
+
+    func testSavedThreadFeedbackPointsToTheWrittenFile() throws {
+        let context = try makeContext()
+        let thread = ThreadConfig(name: "体验检查", targetFile: "Review/Thread.md")
+        context.settings.noteWriteMode = .thread
+        context.settings.threadConfigs = [thread]
+        context.viewModel.selectedThread = thread
+        context.viewModel.text = "线程保存位置检查"
+        context.controller.saveCurrentNote()
+
+        let expected = try ThreadWriter(settings: context.settings).threadFileURL(for: thread)
+        XCTAssertEqual(context.viewModel.lastSavedURL, expected)
+        XCTAssertTrue(try String(contentsOf: expected, encoding: .utf8).contains("线程保存位置检查"))
+    }
+
     func testRepeatedSaveDoesNotDuplicateOrClearTheNextDraft() throws {
         let context = try makeContext()
         context.viewModel.text = "第一条已保存内容"
         context.controller.saveCurrentNote()
+        XCTAssertEqual(context.viewModel.lastSavedURL, try context.writer.dailyNoteFileURL())
         XCTAssertTrue(context.viewModel.isSending)
         XCTAssertEqual(context.viewModel.text, "")
 

@@ -28,7 +28,7 @@ struct AgentChatView: View {
 
             Button {
                 isPresented = false
-                NotificationCenter.default.post(name: .traceOpenSettings, object: nil)
+                NotificationCenter.default.post(name: .traceOpenSettings, object: SettingsPage.assistant)
             } label: {
                 Text(L10n.openSettings)
                     .font(.system(size: 12, weight: .semibold))

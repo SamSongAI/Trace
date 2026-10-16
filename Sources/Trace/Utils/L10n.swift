@@ -235,6 +235,21 @@ enum L10n {
 
     // MARK: - Capture Panel
 
+    static var openNote: String { s("打开文件", "ファイルを開く", "Open File") }
+    static var openNoteFailed: String { s("无法打开文件，请确认文件仍在原位置。", "ファイルを開けません。保存先を確認してください。", "Could not open the file. Check that it still exists.") }
+    static var captureSaved: String { s("已保存", "保存済み", "Saved") }
+    static var captureSaving: String { s("保存中…", "保存中…", "Saving…") }
+    static var captureHistory: String { s("对话历史", "会話履歴", "Chat History") }
+    static var closeAI: String { s("返回笔记", "ノートに戻る", "Back to Notes") }
+    static func captureDestination(_ name: String) -> String {
+        s("追加到「\(name)」", "「\(name)」に追加", "Append to \"\(name)\"")
+    }
+    static func captureModeHelp(_ shortcut: String) -> String {
+        s("切换 Note / Thread（\(shortcut)）", "Note / Thread を切り替え（\(shortcut)）", "Switch Note / Thread (\(shortcut))")
+    }
+    static func captureSaveHelp(_ shortcut: String) -> String {
+        s("保存到下方所示文件（\(shortcut)）", "表示中のファイルに保存（\(shortcut)）", "Save to the shown file (\(shortcut))")
+    }
     static var notePlaceholder: String { s("输入笔记内容...", "ノートを入力...", "Type your note...") }
     static var pinPanelHelp: String {
         s("固定面板，保存后不关闭 (⌘P)",

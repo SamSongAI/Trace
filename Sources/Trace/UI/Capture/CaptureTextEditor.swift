@@ -13,6 +13,7 @@ struct CaptureTextEditor: NSViewRepresentable {
 
     @Binding var text: String
     @Binding var isFocused: Bool
+    @Environment(\.isEnabled) private var isEnabled
     let placeholder: String
     let theme: Theme
     let onPasteImages: (([NSImage]) -> [String])?
@@ -65,6 +66,7 @@ struct CaptureTextEditor: NSViewRepresentable {
 
     func updateNSView(_ nsView: NSScrollView, context: Context) {
         guard let textView = nsView.documentView as? PlaceholderTextView else { return }
+        textView.isEditable = isEnabled
 
         context.coordinator.syncTextViewIfNeeded(textView, with: text)
 

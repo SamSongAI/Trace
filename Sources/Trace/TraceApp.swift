@@ -6,7 +6,7 @@ struct TraceApp: App {
 
     var body: some Scene {
         Settings {
-            SettingsView(settings: appDelegate.settings)
+            SettingsView(settings: appDelegate.settings, navigation: appDelegate.settingsNavigation)
         }
         .commands {
             CommandGroup(replacing: .newItem) {

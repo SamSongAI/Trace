@@ -27,7 +27,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
     private lazy var clipboardImageWriter = ClipboardImageWriter(settings: settings)
 
     private let viewModel: CaptureViewModel
-    private let minimumPanelSize = NSSize(width: 360, height: 240)
+    private let minimumPanelSize = NSSize(width: 360, height: 340)
     private var panel: CapturePanel?
     private var localKeyMonitor: Any?
     private var previousFrontmostApplication: NSRunningApplication?
@@ -41,6 +41,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         bindPinnedBehavior()
         bindSectionState()
         bindDraftState()
+        bindDestinationState()
     }
 
     func toggle() {
@@ -62,28 +63,35 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
     }
 
     func show() {
-        let panel = panel ?? buildPanel()
-        self.panel = panel
-
         rememberFrontmostApplicationBeforeShowing()
+        if settings.noteWriteMode == .agent {
+            settings.noteWriteMode = .dimension
+        }
         viewModel.selectedSection = settings.defaultSection
         viewModel.selectedThread = settings.defaultThread
         if viewModel.text.isEmpty {
             viewModel.text = settings.draftText
         }
+        refreshDestination()
+        let panel = panel ?? buildPanel()
+        self.panel = panel
         applySavedFrameIfNeeded(on: panel)
 
         bringPanelToFront(panel)
         NotificationCenter.default.post(name: .traceFocusInput, object: nil)
     }
 
-    func hide(restoreDelay: TimeInterval = 0) {
+    func hide(restoreDelay: TimeInterval = 0, restoreFocus: Bool = true) {
         guard let panel else { return }
         settings.savePanelFrame(panel.frame)
         settings.draftText = viewModel.text
         viewModel.pinned = false
         panel.orderOut(nil)
-        restorePreviousFrontmostApplicationIfNeeded(after: restoreDelay)
+        if restoreFocus {
+            restorePreviousFrontmostApplicationIfNeeded(after: restoreDelay)
+        } else {
+            previousFrontmostApplication = nil
+        }
     }
 
     private func buildPanel() -> CapturePanel {
@@ -99,6 +107,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         panel.titlebarAppearsTransparent = true
         panel.isMovableByWindowBackground = true
         panel.isFloatingPanel = true
+        panel.contentMinSize = minimumPanelSize
         panel.level = .floating
         // Keep the capture panel in the user's current Space instead of surfacing on the desktop.
         panel.collectionBehavior = Self.defaultPanelCollectionBehavior
@@ -112,6 +121,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         let rootView = CaptureView(
             viewModel: viewModel,
             settings: settings,
+            onSave: { [weak self] in self?.saveCurrentNote() },
             onPasteImages: { [weak self] images in
                 self?.markdownForPastedImages(images) ?? []
             }
@@ -150,6 +160,11 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
 
             let modifierFlags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
 
+            if modifierFlags == .command, event.charactersIgnoringModifiers?.lowercased() == "p" {
+                viewModel.pinned.toggle()
+                return nil
+            }
+
             if matchesShortcut(
                 event,
                 keyCode: settings.modeToggleKeyCode,
@@ -161,6 +176,10 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
 
             // Chat input must never save the note draft hidden behind it.
             if viewModel.isAgentPresented {
+                if matchesShortcut(event, keyCode: settings.sendNoteKeyCode, modifiers: settings.sendNoteModifiers) {
+                    NotificationCenter.default.post(name: .traceSubmitAgent, object: nil)
+                    return nil
+                }
                 return event
             }
 
@@ -183,10 +202,6 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             }
 
             if modifierFlags.contains(.command), let key = event.charactersIgnoringModifiers {
-                if key.lowercased() == "p", modifierFlags == .command {
-                    viewModel.pinned.toggle()
-                    return nil
-                }
                 // Thread mode: Command+number switches threads
                 if settings.noteWriteMode == .thread {
                     if let thread = selectThread(forShortcutKey: key) {
@@ -330,15 +345,26 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             return
         }
 
+        if let issue = settings.vaultPathValidationIssue {
+            viewModel.showToast(issue.message, duration: 4)
+            NotificationCenter.default.post(name: .traceFocusInput, object: nil)
+            return
+        }
+
         viewModel.isSending = true
         do {
+            let savedAt = Date()
+            let destination = try destinationURL(at: savedAt)
             let targetSection: NoteSection = settings.noteWriteMode == .dimension ? viewModel.selectedSection : .note
             try writer.save(
                 text: trimmedText,
                 to: targetSection,
                 mode: mode,
-                thread: viewModel.selectedThread
+                thread: viewModel.selectedThread,
+                now: savedAt
             )
+            viewModel.lastSavedURL = destination
+            viewModel.destinationURL = destination
             settings.lastUsedSectionIndex = viewModel.selectedSection.index
             if let thread = viewModel.selectedThread {
                 settings.setLastUsedThread(thread)
@@ -470,12 +496,55 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             .store(in: &cancellables)
     }
 
+    private func destinationURL(at date: Date = Date()) throws -> URL {
+        switch settings.noteWriteMode {
+        case .dimension:
+            return try writer.dailyNoteFileURL(for: date)
+        case .thread:
+            guard let thread = viewModel.selectedThread else {
+                throw DailyNoteWriterError.invalidTargetFolderPath
+            }
+            return try ThreadWriter(settings: settings).threadFileURL(for: thread)
+        case .agent:
+            throw DailyNoteWriterError.invalidTargetFolderPath
+        }
+    }
+
+    private func refreshDestination() {
+        viewModel.destinationURL = try? destinationURL()
+    }
+
+    private func bindDestinationState() {
+        settings.objectWillChange
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.refreshDestination() }
+            .store(in: &cancellables)
+
+        viewModel.$selectedThread
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.refreshDestination() }
+            .store(in: &cancellables)
+
+        NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
+            .sink { [weak self] _ in self?.refreshDestination() }
+            .store(in: &cancellables)
+    }
+
     private func bindSectionState() {
         settings.$sectionTitles
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
                 guard let self else { return }
                 self.viewModel.selectedSection = self.settings.resolvedSection(for: self.viewModel.selectedSection)
+            }
+            .store(in: &cancellables)
+
+        settings.$threadConfigs
+            .receive(on: RunLoop.main)
+            .sink { [weak self] configs in
+                guard let self else { return }
+                self.viewModel.selectedThread = configs.first { $0.id == self.viewModel.selectedThread?.id }
+                    ?? self.settings.defaultThread
             }
             .store(in: &cancellables)
     }

@@ -5,7 +5,7 @@ import SwiftUI
 
 private typealias SettingsPalette = TraceTheme.SettingsPalette
 
-private enum SettingsPage: CaseIterable, Identifiable {
+enum SettingsPage: CaseIterable, Identifiable {
     case general
     case notes
     case shortcuts
@@ -39,6 +39,10 @@ private enum SettingsPage: CaseIterable, Identifiable {
         case .assistant: return "sparkles"
         }
     }
+}
+
+final class SettingsNavigation: ObservableObject {
+    @Published var selectedPage: SettingsPage = .notes
 }
 
 private enum ShortcutTarget {
@@ -209,10 +213,15 @@ private struct WriteModeTile: View {
 
 struct SettingsView: View {
     @ObservedObject var settings: AppSettings
-    @State private var selectedPage: SettingsPage = .notes
+    @ObservedObject var navigation: SettingsNavigation
     @State private var recordingTarget: ShortcutTarget?
     @State private var keyRecorderMonitor: Any?
     @State private var shortcutRecorderMessage: String?
+
+    init(settings: AppSettings, navigation: SettingsNavigation = SettingsNavigation()) {
+        self.settings = settings
+        self.navigation = navigation
+    }
 
     private var palette: SettingsPalette {
         settings.appTheme.settings
@@ -252,10 +261,10 @@ struct SettingsView: View {
                             .padding(.top, 4)
                             .padding(.bottom, 28)
                         }
-                        .opacity(selectedPage == page ? 1 : 0)
-                        .allowsHitTesting(selectedPage == page)
-                        .disabled(selectedPage != page)
-                        .accessibilityHidden(selectedPage != page)
+                        .opacity(navigation.selectedPage == page ? 1 : 0)
+                        .allowsHitTesting(navigation.selectedPage == page)
+                        .disabled(navigation.selectedPage != page)
+                        .accessibilityHidden(navigation.selectedPage != page)
                     }
                 }
             }
@@ -263,6 +272,9 @@ struct SettingsView: View {
         .background(shellBackground)
         .preferredColorScheme(settings.appThemePreset == .dark ? .dark : .light)
         .frame(minWidth: 860, minHeight: 620)
+        .onChange(of: navigation.selectedPage) { _ in
+            stopRecording()
+        }
         .onDisappear {
             stopRecording(clearMessage: false)
         }
@@ -290,13 +302,13 @@ struct SettingsView: View {
                     TraceSettingsNavigationButton(
                         title: page.title,
                         icon: page.icon,
-                        isSelected: selectedPage == page,
+                        isSelected: navigation.selectedPage == page,
                         palette: palette
                     ) {
-                        guard selectedPage != page else { return }
+                        guard navigation.selectedPage != page else { return }
                         NSApp.keyWindow?.makeFirstResponder(nil)
                         stopRecording()
-                        selectedPage = page
+                        navigation.selectedPage = page
                     }
                 }
             }
@@ -321,10 +333,10 @@ struct SettingsView: View {
 
     private var pageHeader: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text(selectedPage.title)
+            Text(navigation.selectedPage.title)
                 .font(.system(size: 25, weight: .semibold))
                 .foregroundStyle(palette.headerTitle)
-            Text(selectedPage.summary)
+            Text(navigation.selectedPage.summary)
                 .font(.system(size: 12))
                 .foregroundStyle(palette.headerSubtitle)
                 .fixedSize(horizontal: false, vertical: true)
