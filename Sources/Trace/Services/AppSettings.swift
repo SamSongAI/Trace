@@ -178,10 +178,18 @@ enum DailyFileDateFormat: String, CaseIterable, Identifiable {
 
     var title: String {
         let formatter = DateFormatter()
-        formatter.locale = Locale.current
+        formatter.locale = Locale(identifier: "zh_CN")
         formatter.dateFormat = rawValue
         let example = formatter.string(from: Date())
-        return "\(rawValue)  →  \(example)"
+        let label: String
+        switch self {
+        case .chineseFull: label = L10n.dateChineseWeekday
+        case .chineseShort: label = L10n.dateChinese
+        case .isoDate: label = L10n.dateNumeric
+        case .isoDateTime: label = L10n.dateNumericWeekday
+        case .slashDate: label = L10n.dateFolderHierarchy
+        }
+        return "\(label) · \(example).md"
     }
 
     static func resolved(fromStored value: String?) -> DailyFileDateFormat {
@@ -204,6 +212,14 @@ enum DailyEntryThemePreset: String, CaseIterable, Identifiable {
         case .codeBlockClassic: return L10n.entryCodeBlock
         case .plainTextTimestamp: return L10n.entryPlainText
         case .markdownQuote: return L10n.entryQuote
+        }
+    }
+
+    var explanation: String {
+        switch self {
+        case .codeBlockClassic: return L10n.entryCodeBlockHint
+        case .plainTextTimestamp: return L10n.entryPlainTextHint
+        case .markdownQuote: return L10n.entryQuoteHint
         }
     }
 

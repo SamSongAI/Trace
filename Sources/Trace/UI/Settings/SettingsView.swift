@@ -77,17 +77,16 @@ private struct SettingRow<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(label)
-                    .font(.system(size: 11, weight: .semibold))
-                    .textCase(.uppercase)
-                    .tracking(0.8)
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(palette.rowLabel)
 
                 if let hint {
                     Text(hint)
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(size: 11))
                         .foregroundStyle(palette.mutedText)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
@@ -368,7 +367,7 @@ struct SettingsView: View {
                             }
 
                             SettingRow(label: L10n.fileNameFormat, palette: palette) {
-                                ModernPicker(
+                                SettingsMenuPicker(
                                     title: L10n.fileNameFormat,
                                     selection: dailyFileDateFormatBinding,
                                     options: DailyFileDateFormat.allCases.map { ($0, $0.title) },
@@ -376,13 +375,15 @@ struct SettingsView: View {
                                 )
                             }
 
-                            SettingRow(label: L10n.entryFormat, palette: palette) {
-                                ModernPicker(
+                            SettingRow(label: L10n.entryFormat, hint: L10n.entryFormatHint, palette: palette) {
+                                SettingsMenuPicker(
                                     title: L10n.entryFormat,
                                     selection: $settings.dailyEntryThemePreset,
-                                    options: DailyEntryThemePreset.allCases.map { ($0, $0.title) },
+                                    options: [DailyEntryThemePreset.plainTextTimestamp, .markdownQuote, .codeBlockClassic].map { ($0, $0.title) },
                                     palette: palette
                                 )
+
+                                EntryStylePreview(preset: settings.dailyEntryThemePreset, palette: palette)
                             }
                         }
 
@@ -553,6 +554,7 @@ struct SettingsView: View {
         }
         .scrollIndicators(.hidden)
         .background(shellBackground)
+        .preferredColorScheme(settings.appThemePreset == .dark ? .dark : .light)
         .frame(minWidth: 900, minHeight: 720)
         .onDisappear {
             stopRecording(clearMessage: false)
@@ -841,107 +843,120 @@ private extension View {
     }
 }
 
-// MARK: - Modern Picker
+// MARK: - Settings Menu
 
-private struct ModernPicker<T: Hashable>: View {
+private struct SettingsMenuPicker<T: Hashable>: View {
     let title: String
     @Binding var selection: T
     let options: [(value: T, label: String)]
     let palette: SettingsPalette
 
-    @State private var isExpanded = false
-
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.15)) {
-                    isExpanded.toggle()
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Text(currentLabel)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(palette.fieldText)
-                        .lineLimit(1)
+        NativeSettingsPopUp(title: title, selection: $selection, options: options, textColor: palette.fieldText)
+            .frame(maxWidth: .infinity)
+            .settingsFieldChrome(palette)
+    }
+}
 
-                    Spacer(minLength: 4)
+private struct NativeSettingsPopUp<T: Hashable>: NSViewRepresentable {
+    let title: String
+    @Binding var selection: T
+    let options: [(value: T, label: String)]
+    let textColor: Color
+    @Environment(\.colorScheme) private var colorScheme
 
-                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(palette.mutedText)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(palette.fieldBackground)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(isExpanded ? palette.accent : palette.fieldBorder, lineWidth: 1)
-                )
-            }
-            .buttonStyle(.plain)
-
-            if isExpanded {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(options.indices, id: \.self) { index in
-                        let option = options[index]
-                        Button {
-                            selection = option.value
-                            withAnimation(.easeInOut(duration: 0.15)) {
-                                isExpanded = false
-                            }
-                        } label: {
-                            HStack {
-                                Text(option.label)
-                                    .font(.system(size: 13, weight: .medium))
-                                    .foregroundStyle(palette.fieldText)
-
-                                Spacer()
-
-                                if selection == option.value {
-                                    Image(systemName: "checkmark")
-                                        .font(.system(size: 11, weight: .semibold))
-                                        .foregroundStyle(palette.accent)
-                                }
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 8)
-                            .background(
-                                selection == option.value
-                                    ? palette.accent.opacity(0.08)
-                                    : Color.clear
-                            )
-                        }
-                        .buttonStyle(.plain)
-
-                        if index < options.count - 1 {
-                            Divider()
-                                .overlay(palette.fieldBorder.opacity(0.5))
-                                .padding(.horizontal, 4)
-                        }
-                    }
-                }
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(palette.fieldBackground)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(palette.fieldBorder, lineWidth: 1)
-                )
-                .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
-                .offset(y: 40)
-                .zIndex(1)
-                .transition(.opacity.combined(with: .move(edge: .top)))
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+    func makeNSView(context: Context) -> NSPopUpButton {
+        let button = NSPopUpButton(frame: .zero, pullsDown: false)
+        button.isBordered = false
+        button.font = .systemFont(ofSize: 13, weight: .medium)
+        button.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        button.target = context.coordinator
+        button.action = #selector(Coordinator.selectionDidChange(_:))
+        return button
     }
 
-    private var currentLabel: String {
-        options.first(where: { $0.value == selection })?.label ?? title
+    func updateNSView(_ button: NSPopUpButton, context: Context) {
+        context.coordinator.parent = self
+        let labels = options.map(\.label)
+        if button.itemTitles != labels {
+            button.removeAllItems()
+            button.addItems(withTitles: labels)
+        }
+        button.selectItem(at: options.firstIndex(where: { $0.value == selection }) ?? -1)
+        button.contentTintColor = NSColor(textColor)
+        button.appearance = NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)
+        button.setAccessibilityLabel(title)
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+
+    final class Coordinator: NSObject {
+        var parent: NativeSettingsPopUp
+
+        init(parent: NativeSettingsPopUp) {
+            self.parent = parent
+        }
+
+        @objc func selectionDidChange(_ sender: NSPopUpButton) {
+            let index = sender.indexOfSelectedItem
+            guard parent.options.indices.contains(index) else { return }
+            parent.selection = parent.options[index].value
+        }
+    }
+}
+
+private struct EntryStylePreview: View {
+    let preset: DailyEntryThemePreset
+    let palette: SettingsPalette
+
+    private var timestamp: String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        return formatter.string(from: Date())
+    }
+
+    private var example: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(L10n.entrySampleText)
+                .foregroundStyle(palette.fieldText)
+            Text(timestamp)
+                .font(.system(size: 11, design: preset == .codeBlockClassic ? .monospaced : .default))
+                .foregroundStyle(palette.mutedText)
+        }
+        .font(.system(size: 12, design: preset == .codeBlockClassic ? .monospaced : .default))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(preset.explanation)
+                .font(.system(size: 11))
+                .foregroundStyle(palette.mutedText)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack(alignment: .top, spacing: 10) {
+                if preset == .markdownQuote {
+                    RoundedRectangle(cornerRadius: 1)
+                        .fill(palette.accent.opacity(0.65))
+                        .frame(width: 2)
+                }
+                example
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(12)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(preset == .codeBlockClassic ? palette.chipBackground : palette.fieldBackground)
+            )
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(L10n.entryPreview)
+            .accessibilityValue("\(L10n.entrySampleText)\n\(timestamp)")
+        }
+        .padding(.top, 4)
     }
 }
 

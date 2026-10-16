@@ -25,7 +25,7 @@ enum L10n {
     static var writeMode: String { s("写入模式", "書き込みモード", "Write Mode") }
     static var vault: String { s("笔记库", "ノート保管庫", "Vault") }
     static var vaultHintDimension: String {
-        s("Obsidian Vault 根目录，或其他笔记库的根路径",
+        s("选择存放笔记的根文件夹",
           "Obsidian Vault のルートディレクトリ、または他のノート保管庫のルートパス",
           "Root directory of your Obsidian Vault or note library")
     }
@@ -42,7 +42,17 @@ enum L10n {
           "Subfolder name for pasted images, defaults to assets")
     }
     static var fileNameFormat: String { s("文件名格式", "ファイル名の形式", "File Name Format") }
-    static var entryFormat: String { s("条目格式", "エントリー形式", "Entry Format") }
+    static var entryFormat: String { s("记录样式", "ノートのスタイル", "Note Style") }
+    static var entryFormatHint: String {
+        s("所有样式都保存为 .md；更改只影响之后保存的记录。",
+          "すべて .md で保存。変更は今後保存するノートにのみ適用されます。",
+          "Every style saves as .md. Changes apply only to notes saved from now on.")
+    }
+    static var dateChineseWeekday: String { s("中文日期与星期", "中国語の日付と曜日", "Chinese Date and Weekday") }
+    static var dateChinese: String { s("中文日期", "中国語の日付", "Chinese Date") }
+    static var dateNumeric: String { s("数字日期", "数字の日付", "Numeric Date") }
+    static var dateNumericWeekday: String { s("数字日期与星期", "数字の日付と曜日", "Numeric Date and Weekday") }
+    static var dateFolderHierarchy: String { s("按年月分文件夹", "年・月別フォルダ", "Year and Month Folders") }
     static var sectionName: String { s("模块名", "セクション名", "Section Name") }
     static var launchAtLogin: String { s("开机自启动", "ログイン時に起動", "Launch at Login") }
 
@@ -157,9 +167,26 @@ enum L10n {
 
     // MARK: - Entry Theme Presets
 
-    static var entryCodeBlock: String { s("代码块（推荐）", "コードブロック（推奨）", "Code Block (Recommended)") }
-    static var entryPlainText: String { s("文本 + 时间戳", "テキスト＋タイムスタンプ", "Text + Timestamp") }
-    static var entryQuote: String { s("引用（Markdown）", "引用（Markdown）", "Quote (Markdown)") }
+    static var entryCodeBlock: String { s("代码块", "コードブロック", "Code Block") }
+    static var entryPlainText: String { s("普通文本（推荐）", "テキスト（推奨）", "Plain Text (Recommended)") }
+    static var entryQuote: String { s("引用", "引用", "Quote") }
+    static var entryPlainTextHint: String {
+        s("直接保存文字、链接和图片，并附上保存时间。适合日常记录。",
+          "テキスト・リンク・画像を保存時刻とともに保存。日常のメモに適しています。",
+          "Save text, links and images with a timestamp. Good for everyday notes.")
+    }
+    static var entryQuoteHint: String {
+        s("用引用块区分每条记录，链接和图片仍可正常显示。",
+          "引用ブロックでノートを区別。リンクや画像も表示できます。",
+          "Separate notes with quote blocks. Links and images still display normally.")
+    }
+    static var entryCodeBlockHint: String {
+        s("保留原始排版；链接和图片会以文本显示。",
+          "元の書式を保持。リンクや画像はテキストとして表示されます。",
+          "Keep the original spacing. Links and images display as text.")
+    }
+    static var entrySampleText: String { s("记下一个值得保留的想法。", "残しておきたいアイデアをメモする。", "Capture an idea worth keeping.") }
+    static var entryPreview: String { s("记录效果预览", "ノートのプレビュー", "Note Preview") }
 
     // MARK: - Separator Styles
 
