@@ -36,6 +36,8 @@ export function App() {
   const [navigating, setNavigating] = useState(false);
   const navigationRef = useRef(false);
   const sequence = useRef(0);
+  const [trashOpen, setTrashOpen] = useState(false);
+  const [undoID, setUndoID] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [editing, setEditing] = useState<RecordItem | null>(null);
   const [editText, setEditText] = useState('');
@@ -196,6 +198,15 @@ export function App() {
     } finally { navigationRef.current = false; setNavigating(false); }
   };
 
+  const removeRecord = async (record: RecordItem) => {
+    const previous = new Set(stateRef.current?.trash?.map(item => item.id));
+    const reply = await transition('deleteRecord', { id: record.id });
+    if (reply.ok) { setUndoID(reply.state?.trash?.find(item => !previous.has(item.id))?.id ?? null); setSelection(null); }
+  };
+  const restoreRecord = async (id: string) => {
+    const reply = await transition('restoreRecord', { id });
+    if (reply.ok) setUndoID(null);
+  };
   const setDocumentView = async (mode: 'records' | 'source') => {
     setSelection(null);
     const reply = await transition('setDocumentView', { mode });
@@ -364,6 +375,7 @@ export function App() {
         {snapshot.folders.map(folder => <FolderRow key={folder.id} folder={folder} route={route} originID={snapshot.originFolderID} expanded={expanded} setExpanded={changeExpanded} onNavigate={id => void navigate({ kind: 'project', id })} onDocument={id => void openDocument(id)} onReveal={id => void invoke('revealInFinder', { id })} onEntryAction={openEntryDialog} />)}
         {snapshot.documents.map(file => <FileRow key={file.id} file={file} route={route} onDocument={id => void openDocument(id)} onReveal={id => void invoke('revealInFinder', { id })} onEntryAction={openEntryDialog} />)}
       </div>
+      <Button className="nav-row" onClick={() => void invoke('loadTrash').then(reply => { if (reply.ok) setTrashOpen(true); })}>回收站</Button>
       <Button className="nav-row settings-row" onClick={() => void invoke('settings')}><Settings size={16} /><span>设置</span></Button>
     </aside>}
 
@@ -375,6 +387,7 @@ export function App() {
           {isDocument && !isSource && <IconButton label="编辑 Markdown 源文件" disabled={navigating} onClick={() => void setDocumentView('source')}><FileCode2 size={17} /></IconButton>}
         </div>
       </header>
+      {undoID && <div className="undo-note" role="status">已删除记录<Button className="text-button" onClick={() => void restoreRecord(undoID)}>撤销</Button><IconButton label="关闭撤销提示" onClick={() => setUndoID(null)}><X size={14} /></IconButton></div>}
       {shownError && <div className="error-banner" role="alert"><span>{shownError}</span><IconButton label="关闭提示" onClick={() => { setError(null); }}><X size={14} /></IconButton></div>}
       {!snapshot.hasLibrary ? <div className="empty-state"><FolderOpen size={26} /><p>选择一个文件夹，开始记录。</p><Button className="button primary" disabled={navigating} onClick={() => void transition('chooseLibrary')}>选择笔记库</Button></div> : isSource ? <div className="document-container" onMouseUp={() => {
         const text = documentEditor.current?.selection();
@@ -410,6 +423,7 @@ export function App() {
                 {record.editable && <ContextMenu.Item className="menu-item" onClick={() => startEdit(record)}>修改记录</ContextMenu.Item>}
                 <ContextMenu.Item className="menu-item" onClick={() => void invoke('addContext', { recordID: record.id, text: record.text }).then(reply => { if (reply.ok) setVisibility('piVisible', true); })}>加入 Pi 上下文</ContextMenu.Item>
                 <ContextMenu.Separator className="menu-separator" />
+                {record.editable && <ContextMenu.Item className="menu-item" onClick={() => void removeRecord(record)}>删除记录</ContextMenu.Item>}
                 <ContextMenu.Item className="menu-item" onClick={() => void openDocument(record.sourceFileID).then(reply => { if (reply?.ok) void setDocumentView('source'); })}>编辑源文件</ContextMenu.Item>
               </ContextMenu.Popup></ContextMenu.Positioner></ContextMenu.Portal>
             </ContextMenu.Root>)}
@@ -438,6 +452,16 @@ export function App() {
         </div>
       </div>
     </aside>}
+
+    <Dialog.Root open={trashOpen} onOpenChange={setTrashOpen}>
+      <Dialog.Portal><Dialog.Backdrop className="dialog-backdrop" /><Dialog.Popup className="dialog-popup trash-popup">
+        <Dialog.Title className="dialog-title">回收站</Dialog.Title>
+        <Dialog.Description className="dialog-description">恢复到原文档，保留之后的修改。</Dialog.Description>
+        {shownError && <p role="alert" className="dialog-error">{shownError}</p>}
+        <div className="trash-list">{snapshot.trash?.length ? snapshot.trash.map(item => <article key={item.id} className="trash-item"><small>{item.fileName} · {item.deletedAt}</small><p>{item.text}</p><Button className="text-button" disabled={navigating} onClick={() => void restoreRecord(item.id)}>恢复</Button></article>) : <p>没有已删除的记录</p>}</div>
+        <Dialog.Close className="button secondary">关闭</Dialog.Close>
+      </Dialog.Popup></Dialog.Portal>
+    </Dialog.Root>
 
     <Dialog.Root open={!!entryAction} onOpenChange={open => { if (!open && !navigating) setEntryAction(null); }}>
       <Dialog.Portal><Dialog.Backdrop className="dialog-backdrop" /><Dialog.Popup className="dialog-popup" initialFocus={entryInput}>

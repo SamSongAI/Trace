@@ -79,7 +79,7 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
                 }
                 entryRequestID = id; entryFingerprint = fingerprint
             }
-            let routeMutations: Set<String> = ["updateDraft", "createRecord", "editRecord", "updateRecordDraft", "updateDocument", "saveDocument", "setDocumentView", "sendPi", "updatePiDraft", "addContext", "createDocument", "createFolder", "renameEntry"]
+            let routeMutations: Set<String> = ["deleteRecord", "updateDraft", "createRecord", "editRecord", "updateRecordDraft", "updateDocument", "saveDocument", "setDocumentView", "sendPi", "updatePiDraft", "addContext", "createDocument", "createFolder", "renameEntry"]
             if routeMutations.contains(type) {
                 guard payload["routeID"] as? String == currentRouteID,
                       payload["scopeID"] as? String == model.workingDirectory.path else {
@@ -133,6 +133,9 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
                     if savedRequests.count > 200 { savedRequests.removeFirst(savedRequests.count - 200) }
                 }
             case "selectRecord": model.selectRecord(try record(in: payload))
+            case "deleteRecord": try model.deleteRecord(record(in: payload))
+            case "restoreRecord": try model.restoreRecord(string("id", in: payload))
+            case "loadTrash": _ = try RecordTrash.entries(root: model.rootURL)
             case "updateRecordDraft":
                 let record = try record(in: payload)
                 var drafts = settings.libraryWorkspaceDrafts
@@ -295,6 +298,7 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
             return result
         }
         var state: [String: Any] = [
+            "trash": ((try? RecordTrash.entries(root: model.rootURL)) ?? []).map { ["id": $0.id, "text": $0.text, "fileName": URL(fileURLWithPath: $0.path).lastPathComponent, "deletedAt": formatter.string(from: $0.deletedAt)] },
             "version": 1, "revision": revision, "workspaceName": model.workspaceName,
             "rootDirectoryID": model.rootDirectoryID, "managementParentID": model.managementParentID,
             "hasLibrary": settings.hasValidVaultPath, "route": route, "scopeID": model.workingDirectory.path,

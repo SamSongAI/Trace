@@ -493,6 +493,23 @@ final class MemoLibraryModel: ObservableObject {
         } catch { saveError = error.localizedDescription; return false }
     }
 
+    func deleteRecord(_ record: MemoRecord) throws {
+        if settings.libraryWorkspaceDrafts[record.fileURL.path] != nil { throw LibraryEditError.sourceDraftPending }
+        _ = try RecordTrash.delete(record, root: rootURL)
+        catalogGeneration += 1
+        records.removeAll { $0.id == record.id }
+        refreshOpenedDocument(); updateFilter(); selectedRecord = nil; saveError = nil
+        NotificationCenter.default.post(name: .traceNotesChanged, object: nil)
+    }
+
+    func restoreRecord(_ id: String) throws {
+        if let entry = try RecordTrash.entries(root: rootURL).first(where: { $0.id == id }), settings.libraryWorkspaceDrafts[entry.path] != nil { throw LibraryEditError.sourceDraftPending }
+        try RecordTrash.restore(id, root: rootURL)
+        catalogGeneration += 1
+        refreshOpenedDocument(); updateFilter(); saveError = nil
+        NotificationCenter.default.post(name: .traceNotesChanged, object: nil)
+    }
+
     var rootDirectoryID: String { rootURL.standardizedFileURL.resolvingSymlinksInPath().path }
 
     var managementParentID: String {

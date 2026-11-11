@@ -72,9 +72,13 @@ struct MarkdownMemoReader {
             let key = "\(date.timeIntervalSince1970)\n\(section ?? "")\n\(text)"
             let occurrence = occurrences[key, default: 0]
             occurrences[key] = occurrence + 1
+            let deletionBlock: String
+            if let headingIndex, let last = sourceIndices.last, last >= headingIndex {
+                deletionBlock = lines[headingIndex...last].joined(separator: "\n")
+            } else { deletionBlock = sourceBlock }
             result.append(MemoRecord(text: text, date: date, fileURL: fileURL,
                                      tags: tags, occurrence: occurrence, sourceOrder: result.count,
-                                     sourceBlock: sourceBlock, sourceSnapshot: markdown))
+                                     sourceBlock: sourceBlock, sourceSnapshot: markdown, sourceDeletionBlock: deletionBlock))
         }
 
         for (index, line) in lines.enumerated() {

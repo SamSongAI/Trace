@@ -24,6 +24,7 @@ export type Snapshot = {
   draft: string;
   records: RecordItem[];
   recordCount: number;
+  trash?: { id: string; text: string; fileName: string; deletedAt: string }[];
   folders: Folder[];
   documents: FileItem[];
   documentResults?: FileItem[];

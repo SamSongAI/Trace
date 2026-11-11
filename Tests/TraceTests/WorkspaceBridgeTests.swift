@@ -117,6 +117,72 @@ final class WorkspaceBridgeTests: XCTestCase {
         XCTAssertEqual(revealed.count, 2)
     }
 
+    func testTrashDeletesOnlyOneRecordAndUndoRestoresExactBytes() throws {
+        let file = root.appendingPathComponent("记录.md")
+        let original = "# 原有正文\r\n\r\n## 2026-11-12 09:00\r\n\r\n第一条\r\n\r\n## 2026-11-12 10:00\r\n\r\n第二条\r\n"
+        try original.write(to: file, atomically: true, encoding: .utf8)
+        _ = request(type: "openDocument", payload: ["id": file.path])
+        let record = try XCTUnwrap(model.documentRecords.first(where: { $0.text == "第一条" }))
+        XCTAssertEqual(request(type: "deleteRecord", payload: ["id": record.id])["ok"] as? Bool, true)
+        let deleted = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertTrue(!deleted.contains("09:00")); XCTAssertTrue(!deleted.contains("第一条")); XCTAssertTrue(deleted.contains("第二条")); XCTAssertTrue(deleted.hasPrefix("# 原有正文\r\n"))
+        let trash = try RecordTrash.entries(root: root)
+        XCTAssertEqual(trash.count, 1)
+        XCTAssertEqual(request(type: "restoreRecord", payload: ["id": trash[0].id])["ok"] as? Bool, true)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), original)
+        XCTAssertEqual(try RecordTrash.entries(root: root).count, 0)
+        try RecordTrash.restore(trash[0].id, root: root)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), original)
+    }
+
+    func testTrashRestorePreservesLaterEditsAndOriginalDate() throws {
+        let file = root.appendingPathComponent("记录.md")
+        try "## 2026-11-12 09:00\n\n删除后恢复\n".write(to: file, atomically: true, encoding: .utf8)
+        _ = request(type: "openDocument", payload: ["id": file.path])
+        let record = try XCTUnwrap(model.documentRecords.first)
+        let id = try RecordTrash.delete(record, root: root)
+        let later = "# 外部新增的正文\n\n## 2026-11-12 10:00\n\n之后记录\n"
+        try later.write(to: file, atomically: true, encoding: .utf8)
+        XCTAssertEqual(try RecordTrash.entries(root: root).first?.id, id)
+        try RecordTrash.restore(id, root: root)
+        let restored = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertTrue(restored.hasPrefix(later))
+        XCTAssertTrue(restored.contains("## 2026-11-12 09:00\n\n删除后恢复"))
+        try RecordTrash.restore(id, root: root)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), restored)
+    }
+
+    func testStaleDeleteDoesNotOfferFalseUndoOrLoseExternalChanges() throws {
+        let file = root.appendingPathComponent("记录.md")
+        try "## 2026-11-12 09:00\n\n原记录\n".write(to: file, atomically: true, encoding: .utf8)
+        _ = request(type: "openDocument", payload: ["id": file.path])
+        let record = try XCTUnwrap(model.documentRecords.first)
+        let external = "## 2026-11-12 09:00\n\n外部修改\n"
+        try external.write(to: file, atomically: true, encoding: .utf8)
+        var rejected = false
+        do { _ = try RecordTrash.delete(record, root: root) } catch { rejected = true }
+        XCTAssertTrue(rejected)
+        XCTAssertEqual(try RecordTrash.entries(root: root).count, 0)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), external)
+    }
+
+    func testRestoreRejectsOpenFenceAndCanRetryAfterRepair() throws {
+        let file = root.appendingPathComponent("记录.md")
+        try "## 2026-11-12 09:00\n\n待恢复\n".write(to: file, atomically: true, encoding: .utf8)
+        _ = request(type: "openDocument", payload: ["id": file.path])
+        let id = try RecordTrash.delete(XCTUnwrap(model.documentRecords.first), root: root)
+        let external = "````md\n```\n"
+        try external.write(to: file, atomically: true, encoding: .utf8)
+        var rejected = false
+        do { try RecordTrash.restore(id, root: root) } catch { rejected = true }
+        XCTAssertTrue(rejected)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), external)
+        XCTAssertEqual(try RecordTrash.entries(root: root).count, 1)
+        try (external + "````\n").write(to: file, atomically: true, encoding: .utf8)
+        try RecordTrash.restore(id, root: root)
+        XCTAssertTrue(try String(contentsOf: file, encoding: .utf8).contains("待恢复"))
+    }
+
     private var sequence = 0
 
     private func request(type: String, payload: [String: Any] = [:]) -> [String: Any] {

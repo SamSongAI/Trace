@@ -10,13 +10,15 @@ struct MemoRecord: Identifiable, Equatable {
     let searchText: String
     let sourceOrder: Int
     let sourceBlock: String?
+    let sourceDeletionBlock: String?
     let sourceSnapshot: String?
 
-    init(text: String, date: Date, fileURL: URL, tags: [String], occurrence: Int = 0, sourceOrder: Int = 0, sourceBlock: String? = nil, sourceSnapshot: String? = nil) {
+    init(text: String, date: Date, fileURL: URL, tags: [String], occurrence: Int = 0, sourceOrder: Int = 0, sourceBlock: String? = nil, sourceSnapshot: String? = nil, sourceDeletionBlock: String? = nil) {
         self.text = text
         self.date = date
         self.fileURL = fileURL
         self.sourceOrder = sourceOrder
+        self.sourceDeletionBlock = sourceDeletionBlock
         self.sourceBlock = sourceBlock
         self.sourceSnapshot = sourceSnapshot
         self.tags = Array(Set(tags)).sorted { $0.localizedStandardCompare($1) == .orderedAscending }

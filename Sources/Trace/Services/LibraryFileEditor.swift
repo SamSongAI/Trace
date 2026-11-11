@@ -32,6 +32,12 @@ enum LibraryFileEditor {
     /// Append a timestamped record without normalizing or moving any existing document bytes.
     @discardableResult
     static func appendRecord(_ text: String, at url: URL, expected: String, expectedExists: Bool, now: Date) throws -> String {
+        let updated = try appendingRecord(text, to: expected, now: now)
+        try saveDocument(updated, at: url, expected: expected, expectedExists: expectedExists)
+        return updated
+    }
+
+    static func appendingRecord(_ text: String, to expected: String, now: Date) throws -> String {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { throw LibraryEditError.empty }
         // An open Markdown fence would swallow the appended heading. Never repair user source implicitly.
@@ -52,7 +58,6 @@ enum LibraryFileEditor {
         let separator = expected.isEmpty ? "" : (expected.hasSuffix(newline + newline) ? "" : expected.hasSuffix(newline) ? newline : newline + newline)
         let body = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: newline)
         let updated = expected + separator + "## " + formatter.string(from: now) + newline + newline + body + newline
-        try saveDocument(updated, at: url, expected: expected, expectedExists: expectedExists)
         return updated
     }
 

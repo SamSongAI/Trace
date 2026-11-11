@@ -185,3 +185,13 @@ kbd { font: inherit; font-size: 10px; letter-spacing: -.3px; opacity: .65; white
   .pi-open .main-column { min-width: 340px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+
+/* Record actions appear only when needed; body and timestamp remain primary. */
+.undo-note { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; font-size: 12px; color: var(--text-secondary); }
+.undo-note .icon-button { margin-left: auto; }
+.trash-popup { width: min(480px, 85vw); max-height: 80vh; display: flex; flex-direction: column; }
+.trash-list { overflow-y: auto; min-height: 60px; margin-bottom: 18px; }
+.trash-item { padding: 14px 0; border-top: 1px solid var(--border); font-size: 13px; }
+.trash-item small { color: var(--muted); }
+.trash-item p { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 140px; overflow: auto; line-height: 1.8; }
+.trash-item .text-button { margin-left: 0; }
