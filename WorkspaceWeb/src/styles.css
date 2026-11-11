@@ -195,3 +195,6 @@ kbd { font: inherit; font-size: 10px; letter-spacing: -.3px; opacity: .65; white
 .trash-item small { color: var(--muted); }
 .trash-item p { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 140px; overflow: auto; line-height: 1.8; }
 .trash-item .text-button { margin-left: 0; }
+
+.markdown.record-collapsed { max-height: 240px; overflow: hidden; mask-image: linear-gradient(to bottom, #000 80%, transparent); }
+.record-expand { display: block; margin: 12px 0 0; color: var(--text-secondary); font-size: 12px; text-decoration: none; }

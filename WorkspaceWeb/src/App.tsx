@@ -38,6 +38,7 @@ export function App() {
   const sequence = useRef(0);
   const [trashOpen, setTrashOpen] = useState(false);
   const [undoID, setUndoID] = useState<string | null>(null);
+  const [expandedRecords, setExpandedRecords] = useState<Set<string>>(new Set());
   const [saved, setSaved] = useState(false);
   const [editing, setEditing] = useState<RecordItem | null>(null);
   const [editText, setEditText] = useState('');
@@ -416,7 +417,8 @@ export function App() {
                 if (!window.getSelection()?.toString()) void invoke('selectRecord', { id: record.id });
               }} onMouseUp={event => { if (event.detail < 2) captureSelection(record.id); }}>
                 <time className="record-time">{record.timestamp}</time>
-                <div className="markdown" onDoubleClick={event => { if (!(event.target as Element).closest('a, button, input, textarea, [role="menuitem"]')) startEdit(record); }}><Markdown remarkPlugins={[remarkGfm]} components={{ a: ({ children, href }) => <a href={href} onClick={event => { event.stopPropagation(); }} target="_blank" rel="noreferrer">{children}</a> }}>{record.text}</Markdown></div>
+                <div className={`markdown ${!query && !expandedRecords.has(record.id) && (record.text.length > 600 || record.text.split('\n').length > 10) ? 'record-collapsed' : ''}`} onDoubleClick={event => { if (!(event.target as Element).closest('a, button, input, textarea, [role="menuitem"]')) startEdit(record); }}><Markdown remarkPlugins={[remarkGfm]} components={{ a: ({ children, href }) => <a href={href} onClick={event => { event.stopPropagation(); }} target="_blank" rel="noreferrer">{children}</a> }}>{record.text}</Markdown></div>
+                {!query && (record.text.length > 600 || record.text.split('\n').length > 10) && <Button className="text-button record-expand" onClick={event => { event.stopPropagation(); if (window.getSelection()?.toString()) return; if (expandedRecords.has(record.id)) { const card = event.currentTarget.closest('[data-record-id]'); if (card && card.getBoundingClientRect().top < 0) card.scrollIntoView({ block: 'start' }); } setExpandedRecords(current => { const next = new Set(current); if (next.has(record.id)) next.delete(record.id); else next.add(record.id); return next; }); }}>{expandedRecords.has(record.id) ? '收起' : '展开全文'}</Button>}
               </ContextMenu.Trigger>
               <ContextMenu.Portal><ContextMenu.Positioner className="menu-positioner"><ContextMenu.Popup className="menu-popup">
                 <ContextMenu.Item className="menu-item" onClick={() => void invoke('copyText', { text: record.text })}><Copy size={14} />复制</ContextMenu.Item>
