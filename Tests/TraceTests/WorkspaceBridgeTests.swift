@@ -70,6 +70,29 @@ final class WorkspaceBridgeTests: XCTestCase {
         XCTAssertEqual(bridge.snapshot()["expandedFolders"] as? [String], [])
     }
 
+    func testNavigationRestoresDocumentModeExpansionAndDraftAfterRestart() throws {
+        let folder = root.appendingPathComponent("恢复")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent("笔记.md")
+        try "正文".write(to: file, atomically: true, encoding: .utf8)
+        model.openDocument(file)
+        model.draft = "未保存记录"
+        model.setDocumentView("source")
+        model.documentText = "未保存源码"
+        model.expandedFolders = [folder]
+        model.persistNavigation()
+        let reopened = MemoLibraryModel(settings: settings)
+        XCTAssertEqual(reopened.openedDocument, file)
+        XCTAssertEqual(reopened.documentViewMode, "source")
+        XCTAssertEqual(reopened.draft, "未保存记录")
+        XCTAssertEqual(reopened.documentText, "未保存源码")
+        XCTAssertTrue(reopened.expandedFolders.contains { $0.path == folder.path })
+        try FileManager.default.removeItem(at: file)
+        let missing = MemoLibraryModel(settings: settings)
+        XCTAssertNil(missing.openedDocument)
+        XCTAssertTrue(settings.libraryWorkspaceDrafts.values.contains("未保存源码"))
+    }
+
     private var sequence = 0
 
     private func request(type: String, payload: [String: Any] = [:]) -> [String: Any] {

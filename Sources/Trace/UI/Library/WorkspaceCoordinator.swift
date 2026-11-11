@@ -269,6 +269,7 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     func snapshot() -> [String: Any] {
+        model.persistNavigation()
         pi.switchScope(to: model.workingDirectory)
         revision += 1
         var route: [String: Any] = ["kind": "all", "title": model.selection.title]

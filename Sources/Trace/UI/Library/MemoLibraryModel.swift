@@ -95,6 +95,36 @@ final class MemoLibraryModel: ObservableObject {
             .sink { [weak self] _ in
                 if self?.isVisible == true { self?.reload() }
             }.store(in: &cancellables)
+        restoreNavigation()
+    }
+
+    func persistNavigation() {
+        guard settings.hasValidVaultPath else { return }
+        var states = settings.libraryNavigationStates
+        let paths = expandedFolders.map { $0.standardizedFileURL.resolvingSymlinksInPath().path }
+        let data = try? JSONEncoder().encode(paths.sorted())
+        states[rootDirectoryID] = ["document": openedDocument?.path ?? "",
+            "route": selection == .inbox(inboxURL) ? "inbox" : "all", "mode": documentViewMode,
+            "expanded": data.flatMap { String(data: $0, encoding: .utf8) } ?? "[]"]
+        if states != settings.libraryNavigationStates { settings.libraryNavigationStates = states }
+    }
+
+    private func restoreNavigation() {
+        guard settings.hasValidVaultPath, let state = settings.libraryNavigationStates[rootDirectoryID] else { return }
+        if let path = state["document"], !path.isEmpty {
+            let url = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath()
+            if url.isInside(rootURL), FileManager.default.fileExists(atPath: url.path) {
+                openDocument(url)
+                setDocumentView(state["mode"] ?? "records")
+            }
+        } else if state["route"] == "inbox" { navigate(to: .inbox(inboxURL)) }
+        if let data = state["expanded"]?.data(using: .utf8), let paths = try? JSONDecoder().decode([String].self, from: data) {
+            expandedFolders = Set(paths.compactMap { path in
+                let url = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath()
+                var directory: ObjCBool = false
+                return url.isInside(rootURL) && FileManager.default.fileExists(atPath: url.path, isDirectory: &directory) && directory.boolValue ? url : nil
+            })
+        }
     }
 
     deinit { timer?.invalidate() }
@@ -284,6 +314,7 @@ final class MemoLibraryModel: ObservableObject {
         tagTree = []; warning = nil
         query = ""; hasLoaded = false
         isChangingLibrary = false
+        restoreNavigation()
     }
 
     func navigate(to filter: MemoFilter) {

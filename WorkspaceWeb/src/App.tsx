@@ -263,6 +263,7 @@ export function App() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) return;
       if ((event.metaKey || event.ctrlKey) && ['k', 'f'].includes(event.key.toLowerCase())) {
         event.preventDefault(); setVisibility('sidebarVisible', true);
         requestAnimationFrame(() => search.current?.focus());
@@ -420,7 +421,7 @@ export function App() {
     </main>
 
     {piVisible && <aside className="pi-column" aria-label="Pi 助手">
-      <header className="pi-header"><span className="pi-scope">{route.kind === 'project' ? route.title : snapshot.workspaceName}</span><IconButton label="新对话" disabled={navigating} onClick={() => void transition('newConversation')}><Plus size={17} /></IconButton><IconButton label="收起 Pi" onClick={() => setVisibility('piVisible', false)}><X size={16} /></IconButton></header>
+      <header className="pi-header"><span className="pi-scope">{snapshot.document?.relativePath?.split('/').slice(0, -1).join('/') || (route.kind === 'project' ? route.title : snapshot.workspaceName)}</span><IconButton label="新对话" disabled={navigating} onClick={() => void transition('newConversation')}><Plus size={17} /></IconButton><IconButton label="收起 Pi" onClick={() => setVisibility('piVisible', false)}><X size={16} /></IconButton></header>
       <div className="pi-messages" ref={piScroll}>
         {pi.messages.map(message => <div key={message.id} className={`pi-message ${message.role === 'user' ? 'user-message' : ''}`}><div className="markdown"><Markdown remarkPlugins={[remarkGfm]}>{message.text}</Markdown></div></div>)}
         {pi.isRunning && <div className="pi-activity"><span className="loading-dot" />{pi.activity || '正在思考…'}</div>}
@@ -443,7 +444,7 @@ export function App() {
         <Dialog.Title className="dialog-title">{entryTitle}</Dialog.Title>
         <Dialog.Description className="dialog-description">{entryAction?.type === 'renameEntry' ? entryAction.targetName : `位置：${entryAction?.targetName ?? ''}`}</Dialog.Description>
         <form onSubmit={event => { event.preventDefault(); void submitEntry(); }}>
-          <input ref={entryInput} className="project-input" value={entryName} onChange={event => { setEntryName(event.target.value); setEntryError(null); }} onFocus={event => {
+          <input ref={entryInput} onKeyDown={event => { if (event.key === 'Enter' && (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) { event.preventDefault(); event.stopPropagation(); } }} className="project-input" value={entryName} onChange={event => { setEntryName(event.target.value); setEntryError(null); }} onFocus={event => {
             const value = event.currentTarget.value;
             const end = entryAction?.isFile && /\.md$/i.test(value) ? value.length - 3 : value.length;
             event.currentTarget.setSelectionRange(0, end);

@@ -515,6 +515,11 @@ final class AppSettings: ObservableObject {
     }
 
     /// Explicit defaults survive a user renaming a project's initial record file.
+    var libraryNavigationStates: [String: [String: String]] {
+        get { defaults.dictionary(forKey: "trace.libraryNavigationStates") as? [String: [String: String]] ?? [:] }
+        set { defaults.set(newValue, forKey: "trace.libraryNavigationStates") }
+    }
+
     var libraryProjectDefaults: [String: String] {
         get { defaults.dictionary(forKey: "trace.libraryProjectDefaults") as? [String: String] ?? [:] }
         set { defaults.set(newValue, forKey: "trace.libraryProjectDefaults") }
