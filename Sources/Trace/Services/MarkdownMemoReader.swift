@@ -5,14 +5,34 @@ enum MemoFileKind: Equatable {
     case thread(String)
 }
 
+struct MarkdownMemoProjection {
+    let records: [MemoRecord]
+    let documentBody: String
+}
+
 /// A read-only projection of Markdown. Rebuilding this projection never rewrites a note.
 struct MarkdownMemoReader {
     func records(in markdown: String, fileURL: URL, kind: MemoFileKind, fallbackDate: Date,
                  sectionTitles: Set<String> = Set(NoteSection.defaultTitles + NoteSection.legacyDefaultTitles)) -> [MemoRecord] {
+        projection(in: markdown, fileURL: fileURL, kind: kind, fallbackDate: fallbackDate,
+                   sectionTitles: sectionTitles, timestampedOnly: false).records
+    }
+
+    /// Ordinary documents retain all non-record content instead of receiving fabricated capture dates.
+    func projection(in markdown: String, fileURL: URL, kind: MemoFileKind, fallbackDate: Date,
+                    sectionTitles: Set<String> = Set(NoteSection.defaultTitles + NoteSection.legacyDefaultTitles),
+                    timestampedOnly: Bool = true) -> MarkdownMemoProjection {
         var lines = markdown.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        var frontmatter: [String] = []
         if lines.first == "---", let end = lines.dropFirst().firstIndex(of: "---") {
+            frontmatter = Array(lines.prefix(end + 1))
             lines.removeFirst(end + 1)
         }
+        let isDaily: Bool = { if case .daily = kind { return true }; return false }()
+        var consumed = Set<Int>()
+        var blockIndices: [Int] = []
+        var blockStorageWrapper = false
+        var headingIndex: Int?
         var section: String?
         if case .thread(let name) = kind { section = name }
         var block: [String] = []
@@ -24,21 +44,28 @@ struct MarkdownMemoReader {
         func emit() {
             var body = trim(block)
             let sourceBlock = body.joined(separator: "\n")
+            let sourceIndices = blockIndices
+            let storageWrapper = blockStorageWrapper
             block = []
+            blockIndices = []
+            blockStorageWrapper = false
             guard !body.isEmpty else { return }
             if let first = body.first, let last = body.last,
                first == "```", last == "```",
-               (headingDate != nil || body.dropLast().last.flatMap(timestamp) != nil) {
+               (headingDate != nil || (!timestampedOnly || storageWrapper) && body.dropLast().last.flatMap(timestamp) != nil) {
                 body = trim(Array(body.dropFirst().dropLast()))
             }
             if body.allSatisfy({ $0.isEmpty || $0.hasPrefix(">") }) {
                 body = body.map(unquote)
                 body = trim(body)
             }
-            let trailingDate = body.last.flatMap(timestamp)
+            let trailingDate = headingDate == nil ? body.last.flatMap(timestamp) : nil
             if trailingDate != nil { body.removeLast(); body = trim(body) }
             let text = body.joined(separator: "\n")
-            guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+            guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  !timestampedOnly || headingDate != nil || trailingDate != nil else { return }
+            consumed.formUnion(sourceIndices)
+            if let headingIndex { consumed.insert(headingIndex) }
             var tags = MemoTags.extract(from: text)
             if let section, !section.isEmpty { tags.append(section) }
             let date = headingDate ?? trailingDate ?? fallbackDate
@@ -54,6 +81,7 @@ struct MarkdownMemoReader {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if let active = fence {
                 block.append(line)
+                blockIndices.append(index)
                 var canClose = true
                 if active.storageWrapper {
                     switch kind {
@@ -66,7 +94,7 @@ struct MarkdownMemoReader {
                 }
                 if canClose, trimmed.allSatisfy({ $0 == active.character }), trimmed.count >= active.length {
                     fence = nil
-                    if case .daily = kind, trim(Array(block.dropLast())).last.flatMap(timestamp) != nil { emit() }
+                    if (isDaily || timestampedOnly), headingDate == nil, trim(Array(block.dropLast())).last.flatMap(timestamp) != nil { emit(); headingIndex = nil }
                 }
                 continue
             }
@@ -74,12 +102,15 @@ struct MarkdownMemoReader {
                 let character = trimmed.first!
                 let wrapper = trimmed == "```" && trim(block).isEmpty && isStorageWrapper(after: index, lines: lines, kind: kind, headingDate: headingDate)
                 fence = (character, trimmed.prefix(while: { $0 == character }).count, wrapper)
+                if wrapper { blockStorageWrapper = true }
                 block.append(line)
+                blockIndices.append(index)
                 continue
             }
-            if case .thread = kind, line.hasPrefix("## "), let date = timestamp(String(line.dropFirst(3))) {
+            if (!isDaily || timestampedOnly), line.hasPrefix("## "), let date = timestamp(String(line.dropFirst(3))) {
                 emit()
                 headingDate = date
+                headingIndex = index
                 continue
             }
             if line.hasPrefix("# "), trim(block).isEmpty {
@@ -95,13 +126,15 @@ struct MarkdownMemoReader {
                 }
             }
             block.append(line)
-            if case .daily = kind, timestamp(unquote(line)) != nil {
+            blockIndices.append(index)
+            if (isDaily || timestampedOnly), headingDate == nil, timestamp(unquote(line)) != nil {
                 let next = lines.dropFirst(index + 1).first(where: { !unquote($0).trimmingCharacters(in: .whitespaces).isEmpty }).map(unquote) ?? ""
-                if next != "---" { emit() }
+                if next != "---" { emit(); headingDate = nil; headingIndex = nil }
             }
         }
         emit()
-        return result
+        let remaining = frontmatter + lines.enumerated().compactMap { consumed.contains($0.offset) ? nil : $0.element }
+        return MarkdownMemoProjection(records: result, documentBody: remaining.joined(separator: "\n"))
     }
 
     private func trim(_ lines: [String]) -> [String] {

@@ -11,6 +11,7 @@ export type RecordItem = {
   draftText?: string;
 };
 export type ContextItem = { id: string; text: string; fileID?: string; fileName?: string; sourceName?: string };
+export type DocumentState = { id: string; name: string; relativePath?: string; text: string; hasChanges: boolean; conflict: boolean; viewMode: 'records' | 'source' };
 export type Snapshot = {
   version: number;
   revision: number;
@@ -24,7 +25,8 @@ export type Snapshot = {
   folders: Folder[];
   documents: FileItem[];
   documentResults?: FileItem[];
-  document?: { id: string; name: string; text: string; hasChanges: boolean; conflict: boolean } | null;
+  document?: DocumentState | null;
+  documentBody?: string;
   selectedRecordID?: string | null;
   originFolderID?: string | null;
   expandedFolders?: string[];
@@ -52,4 +54,22 @@ export function routeKey(route: Route): string { return route.id ?? route.kind; 
 /** A save response must never erase text entered while the write was in flight. */
 export function remainingDraft(current: string, submitted: string): string {
   return current === submitted ? '' : current;
+}
+
+/** A selected file is a record container unless the user explicitly opens source. */
+export function documentPresentation(document: DocumentState | null | undefined): 'records' | 'source' {
+  return document?.viewMode === 'source' ? 'source' : 'records';
+}
+
+/** Hide only a redundant container heading in the record view; never change source text. */
+export function visibleDocumentBody(body: string | undefined, document: Pick<DocumentState, 'name' | 'relativePath'> | null | undefined, recordCount: number): string {
+  const original = body ?? '';
+  if (!document || recordCount <= 0) return original;
+  const heading = /^#[ \t]+([^\r\n]+)$/.exec(original.trim());
+  if (!heading) return original;
+  const title = heading[1].trim();
+  const filename = document.name.replace(/\.md$/i, '');
+  const parts = document.relativePath?.split('/').filter(Boolean) ?? [];
+  const parent = parts.length > 1 ? parts[parts.length - 2] : undefined;
+  return title === filename || title === parent ? '' : original;
 }

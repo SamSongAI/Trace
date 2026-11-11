@@ -120,15 +120,11 @@ final class MemoLibraryScanner {
                     let markdown = try String(contentsOf: url, encoding: .utf8)
                     let searchText = documentSources.contains(url) ? MemoRecord.normalized(url.lastPathComponent + "\n" + markdown) : ""
                     if documentSources.contains(url) { snapshot.documentSearchIndex[url] = searchText }
-                    // Ordinary documents remain documents, not synthetic captures.
-                    if documentSources.contains(url),
-                       !configuration.threads.contains(where: { $0.url.standardizedFileURL.resolvingSymlinksInPath() == url }),
-                       markdown.range(of: #"(?m)^## \d{4}-\d{2}-\d{2} \d{2}:\d{2}\s*$"#, options: .regularExpression) == nil {
-                        cache[url] = CachedFile(modified: modified, size: size, kind: kind, records: [], searchText: searchText)
-                        continue
-                    }
                     let date = fallbackDate(for: url, configuration: configuration) ?? modified
-                    let records = MarkdownMemoReader().records(in: markdown, fileURL: url, kind: kind, fallbackDate: date, sectionTitles: configuration.sectionTitles)
+                    // A file contributes only explicit timestamped captures, never a synthetic date for prose.
+                    // The same parser accepts legacy daily footers and explicit record headings in any file.
+                    let records = MarkdownMemoReader().projection(in: markdown, fileURL: url, kind: kind,
+                        fallbackDate: date, sectionTitles: configuration.sectionTitles).records
                     cache[url] = CachedFile(modified: modified, size: size, kind: kind, records: records, searchText: searchText)
                     snapshot.records += records
                 }

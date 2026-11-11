@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import Trace
 
@@ -59,8 +60,10 @@ final class WorkspaceBridgeTests: XCTestCase {
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
         let originalMode = settings.noteWriteMode
         XCTAssertEqual(request(type: "navigate", payload: ["kind": "project", "id": project.path])["ok"] as? Bool, true)
+        XCTAssertEqual(bridge.currentRouteID, project.appendingPathComponent("记录.md").path)
+        XCTAssertEqual(FileManager.default.fileExists(atPath: project.appendingPathComponent("记录.md").path), false)
         XCTAssertEqual(request(type: "createRecord", payload: ["text": "项目想法", "requestID": UUID().uuidString,
-                                                                  "routeID": project.path])["ok"] as? Bool, true)
+                                                                  "routeID": bridge.currentRouteID])["ok"] as? Bool, true)
         XCTAssertEqual(model.lastSavedURL, project.appendingPathComponent("记录.md"))
         XCTAssertEqual(settings.noteWriteMode, originalMode)
     }
@@ -119,5 +122,140 @@ final class WorkspaceBridgeTests: XCTestCase {
     func testSnapshotContainsOnlyJSONRepresentableValues() throws {
         XCTAssertTrue(JSONSerialization.isValidJSONObject(bridge.snapshot()))
         _ = try JSONSerialization.data(withJSONObject: bridge.snapshot())
+    }
+
+    func testSelectedPlainDocumentUsesRecordViewAndAppendPreservesOriginalBytes() throws {
+        let file = root.appendingPathComponent("方案.md")
+        let original = "---\r\ntitle: 原有方案\r\n---\r\n\r\n# 方案\r\n\r\n完整正文，不能伪造为一条带时间的记录。\r\n\r\n## 需求\r\n- 保留原始格式\r\n"
+        try original.write(to: file, atomically: true, encoding: .utf8)
+        XCTAssertEqual(request(type: "openDocument", payload: ["id": file.path])["ok"] as? Bool, true)
+        let doc = try XCTUnwrap(bridge.snapshot()["document"] as? [String: Any])
+        XCTAssertEqual(doc["viewMode"] as? String, "records")
+        XCTAssertEqual(bridge.snapshot()["recordCount"] as? Int, 0)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), original)
+        XCTAssertEqual(request(type: "createRecord", payload: ["text": "追加到选中的方案文档", "requestID": UUID().uuidString])["ok"] as? Bool, true)
+        XCTAssertEqual(model.lastSavedURL, file)
+        let saved = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertTrue(saved.hasPrefix(original))
+        XCTAssertTrue(saved.contains("追加到选中的方案文档"))
+        let records = try XCTUnwrap(bridge.snapshot()["records"] as? [[String: Any]])
+        XCTAssertEqual(records.count, 1)
+        XCTAssertEqual(records.first?["text"] as? String, "追加到选中的方案文档")
+        let all = MemoLibraryScanner().scan(MemoLibraryConfiguration(settings: settings))
+        XCTAssertEqual(all.records.filter { $0.fileURL == file }.count, 1)
+        XCTAssertTrue((bridge.snapshot()["documentBody"] as? String)?.contains("完整正文") == true)
+    }
+
+    func testCaptureDraftsAreIndependentForDocumentsInSameProject() throws {
+        let first = root.appendingPathComponent("甲.md"), second = root.appendingPathComponent("乙.md")
+        try "甲正文".write(to: first, atomically: true, encoding: .utf8)
+        try "乙正文".write(to: second, atomically: true, encoding: .utf8)
+        _ = request(type: "openDocument", payload: ["id": first.path])
+        _ = request(type: "updateDraft", payload: ["text": "甲文档新增草稿"])
+        _ = request(type: "openDocument", payload: ["id": second.path])
+        XCTAssertEqual(model.draft, "")
+        _ = request(type: "updateDraft", payload: ["text": "乙文档新增草稿"])
+        _ = request(type: "openDocument", payload: ["id": first.path])
+        XCTAssertEqual(model.draft, "甲文档新增草稿")
+        XCTAssertEqual(model.documentText, "甲正文")
+        _ = request(type: "openDocument", payload: ["id": second.path])
+        XCTAssertEqual(model.draft, "乙文档新增草稿")
+        XCTAssertEqual(model.documentText, "乙正文")
+    }
+
+    func testLegacyProjectDraftMigratesOnceToDefaultDocument() throws {
+        let project = root.appendingPathComponent("旧项目")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        var drafts = settings.libraryWorkspaceDrafts
+        drafts[settings.vaultPath + "|" + project.path] = "旧版留下的项目草稿"
+        settings.libraryWorkspaceDrafts = drafts
+        _ = request(type: "navigate", payload: ["kind": "project", "id": project.path])
+        XCTAssertEqual(model.draft, "旧版留下的项目草稿")
+        XCTAssertEqual(request(type: "createRecord", payload: ["text": model.draft, "requestID": UUID().uuidString])["ok"] as? Bool, true)
+        _ = request(type: "navigate", payload: ["kind": "all"])
+        _ = request(type: "openDocument", payload: ["id": project.appendingPathComponent("记录.md").path])
+        XCTAssertEqual(model.draft, "")
+    }
+
+    func testSelectedPastDailyFileReceivesNewRecordInsteadOfTodaysFile() throws {
+        try FileManager.default.createDirectory(at: model.inboxURL, withIntermediateDirectories: true)
+        let file = model.inboxURL.appendingPathComponent("2020-01-01.md")
+        let original = "# Note\n\n原有每日记录\n2020-01-01 10:00\n\n"
+        try original.write(to: file, atomically: true, encoding: .utf8)
+        _ = request(type: "openDocument", payload: ["id": file.path])
+        XCTAssertEqual(request(type: "createRecord", payload: ["text": "追加到过去的指定文件", "requestID": UUID().uuidString])["ok"] as? Bool, true)
+        XCTAssertEqual(model.lastSavedURL, file)
+        XCTAssertTrue(try String(contentsOf: file, encoding: .utf8).hasPrefix(original))
+        let all = MemoLibraryScanner().scan(MemoLibraryConfiguration(settings: settings))
+        XCTAssertEqual(all.records.filter { $0.text == "原有每日记录" }.count, 1)
+        XCTAssertEqual(all.records.filter { $0.text == "追加到过去的指定文件" }.count, 1)
+    }
+
+    func testSourceEditingAndRecordAppendKeepIndependentDraftsAndConflictBaseline() throws {
+        let file = root.appendingPathComponent("文档.md")
+        try "# 原正文\n\n不应被覆盖。\n".write(to: file, atomically: true, encoding: .utf8)
+        _ = request(type: "openDocument", payload: ["id": file.path])
+        XCTAssertEqual(request(type: "setDocumentView", payload: ["mode": "source"])["ok"] as? Bool, true)
+        _ = request(type: "updateDocument", payload: ["id": file.path, "text": "# 尚未保存的正文\n"])
+        _ = request(type: "setDocumentView", payload: ["mode": "records"])
+        let result = request(type: "createRecord", payload: ["text": "新记录草稿", "requestID": UUID().uuidString])
+        XCTAssertEqual(result["ok"] as? Bool, false)
+        XCTAssertEqual(model.draft, "新记录草稿")
+        XCTAssertEqual(model.documentText, "# 尚未保存的正文\n")
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "# 原正文\n\n不应被覆盖。\n")
+    }
+
+    func testTimestampExampleInsideCodeFenceNeverBecomesTrace() throws {
+        let file = root.appendingPathComponent("语法说明.md")
+        let original = "# 时间格式示例\n\n```markdown\n## 2026-11-11 10:00\n这只是示例代码。\n```\n\n普通文章结尾。\n"
+        try original.write(to: file, atomically: true, encoding: .utf8)
+        _ = request(type: "openDocument", payload: ["id": file.path])
+        XCTAssertEqual(bridge.snapshot()["recordCount"] as? Int, 0)
+        XCTAssertTrue((bridge.snapshot()["documentBody"] as? String)?.contains("这只是示例代码") == true)
+        XCTAssertEqual(MemoLibraryScanner().scan(MemoLibraryConfiguration(settings: settings)).records.count, 0)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), original)
+    }
+
+    func testAppendingDoesNotOverwriteExternallyChangedDocument() throws {
+        let file = root.appendingPathComponent("合作文档.md")
+        try "原文\n".write(to: file, atomically: true, encoding: .utf8)
+        _ = request(type: "openDocument", payload: ["id": file.path])
+        try "其他编辑器的新内容\n".write(to: file, atomically: true, encoding: .utf8)
+        let result = request(type: "createRecord", payload: ["text": "我的待追加记录", "requestID": UUID().uuidString])
+        XCTAssertEqual(result["ok"] as? Bool, false)
+        XCTAssertEqual(model.draft, "我的待追加记录")
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "其他编辑器的新内容\n")
+    }
+
+    func testHeadingRecordKeepsStandaloneDateLinesInsideItsBody() throws {
+        let file = root.appendingPathComponent("时间记录.md")
+        let content = "# 时间记录\n\n## 2026-11-11 21:00\n\n会议安排\n2026-11-12 10:00\n仍属于这一条记录。\n\n## 2026-11-11 22:00\n\n最后一行也是内容\n2026-11-13 09:30\n"
+        try content.write(to: file, atomically: true, encoding: .utf8)
+        _ = request(type: "openDocument", payload: ["id": file.path])
+        let records = try XCTUnwrap(bridge.snapshot()["records"] as? [[String: Any]])
+        XCTAssertEqual(records.count, 2)
+        let texts = records.compactMap { $0["text"] as? String }
+        XCTAssertTrue(texts.contains("会议安排\n2026-11-12 10:00\n仍属于这一条记录。"))
+        XCTAssertTrue(texts.contains("最后一行也是内容\n2026-11-13 09:30"))
+    }
+
+    func testSourceModeRefreshDoesNotAdvanceBaselineBehindVisibleEditor() throws {
+        let file = root.appendingPathComponent("源码冲突.md")
+        try "原先看到的正文".write(to: file, atomically: true, encoding: .utf8)
+        _ = request(type: "openDocument", payload: ["id": file.path])
+        _ = request(type: "setDocumentView", payload: ["mode": "source"])
+        try "其他编辑器写入的新正文".write(to: file, atomically: true, encoding: .utf8)
+        let loaded = expectation(description: "external file refresh")
+        var fulfilled = false
+        let subscription = model.$isLoading.dropFirst().sink { loading in
+            if !loading && !fulfilled { fulfilled = true; loaded.fulfill() }
+        }
+        model.reload()
+        wait(for: [loaded], timeout: 8)
+        withExtendedLifetime(subscription) {}
+        let result = request(type: "saveDocument", payload: ["id": file.path, "text": "原先看到的正文，加了一个字"])
+        XCTAssertEqual(result["ok"] as? Bool, false)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "其他编辑器写入的新正文")
+        XCTAssertEqual(model.documentText, "原先看到的正文，加了一个字")
     }
 }

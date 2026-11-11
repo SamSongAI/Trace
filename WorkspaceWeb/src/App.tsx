@@ -4,12 +4,12 @@ import { Collapsible } from '@base-ui/react/collapsible';
 import { ContextMenu } from '@base-ui/react/context-menu';
 import { Dialog } from '@base-ui/react/dialog';
 import { Popover } from '@base-ui/react/popover';
-import { ArrowUp, Check, ChevronDown, ChevronRight, Copy, FileText, Folder as FolderIcon, FolderOpen, Inbox, Layers, MessageSquare, PanelLeft, PanelRight, Plus, Search, Settings, Square, X } from 'lucide-react';
+import { ArrowLeft, ArrowUp, Check, ChevronDown, ChevronRight, Copy, FileCode2, FileText, Folder as FolderIcon, FolderOpen, Inbox, Layers, MessageSquare, Plus, Search, Settings, Square, X } from 'lucide-react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Editor, type EditorHandle } from './Editor';
 import { request } from './bridge';
-import { remainingDraft, routeKey, type Folder, type Payload, type RecordItem, type Reply, type Route, type Snapshot } from './types';
+import { documentPresentation, remainingDraft, routeKey, visibleDocumentBody, type Folder, type Payload, type RecordItem, type Reply, type Route, type Snapshot } from './types';
 
 function IconButton({ label, children, onClick, disabled = false }: { label: string; children: ReactNode; onClick(): void; disabled?: boolean }) {
   return <Button className="icon-button" aria-label={label} title={label} onClick={onClick} disabled={disabled}>{children}</Button>;
@@ -82,8 +82,7 @@ export function App() {
     setSnapshot(next);
     setSidebarVisible(next.sidebarVisible ?? true);
     setPiVisible(next.piVisible ?? false);
-    if (next.expandedFolders?.length) setExpanded(current => new Set([...current, ...next.expandedFolders!]));
-    if (next.originFolderID) setExpanded(current => revealFolder(current, next.folders, next.originFolderID!));
+    if (next.expandedFolders) setExpanded(new Set(next.expandedFolders));
   }, []);
 
   const invoke = useCallback(async (type: string, payload: Payload = {}): Promise<Reply> => {
@@ -177,10 +176,11 @@ export function App() {
         documentRef.current = reply.state.document.text;
         setDocumentText(reply.state.document.text);
       }
+      return reply;
     } finally { navigationRef.current = false; setNavigating(false); }
   };
 
-  const transition = async (type: string, payload: Payload = {}) => {
+  const transition = async (type: string, payload: Payload = {}): Promise<Reply> => {
     if (navigationRef.current) return { ok: false };
     navigationRef.current = true; setNavigating(true);
     if (queryTimer.current) clearTimeout(queryTimer.current);
@@ -189,6 +189,16 @@ export function App() {
       if (!flushed.ok) return flushed;
       return await invoke(type, payload);
     } finally { navigationRef.current = false; setNavigating(false); }
+  };
+
+  const setDocumentView = async (mode: 'records' | 'source') => {
+    setSelection(null);
+    const reply = await transition('setDocumentView', { mode });
+    if (reply.ok && reply.state?.document && mode === 'source') {
+      documentRef.current = reply.state.document.text;
+      setDocumentText(reply.state.document.text);
+      requestAnimationFrame(() => documentEditor.current?.focus());
+    }
   };
 
   const changeDocument = (text: string) => {
@@ -207,6 +217,12 @@ export function App() {
   const setVisibility = (part: 'sidebarVisible' | 'piVisible', visible: boolean) => {
     if (part === 'sidebarVisible') setSidebarVisible(visible); else setPiVisible(visible);
     void invoke('setVisibility', { [part]: visible });
+  };
+
+  const changeExpanded: React.Dispatch<React.SetStateAction<Set<string>>> = value => {
+    const next = typeof value === 'function' ? value(expanded) : value;
+    setExpanded(next);
+    void invoke('setExpandedFolders', { ids: [...next] });
   };
 
   useEffect(() => {
@@ -273,7 +289,9 @@ export function App() {
   };
 
   const startEdit = (record: RecordItem) => {
+    if (!record.editable || navigationRef.current || saving) return;
     setEditing(record); setEditText(record.draftText ?? record.text); setSelection(null); setError(null);
+    window.getSelection()?.removeAllRanges();
   };
   const saveEdit = async () => {
     if (!editing || saving) return;
@@ -290,6 +308,8 @@ export function App() {
   const route = snapshot.route;
   const pi = snapshot.pi ?? { draft: '', messages: [], context: [], isRunning: false };
   const isDocument = !!snapshot.document;
+  const isSource = documentPresentation(snapshot.document) === 'source';
+  const documentBody = visibleDocumentBody(snapshot.documentBody, snapshot.document, snapshot.recordCount);
 
   return <div className={`workspace ${sidebarVisible ? '' : 'sidebar-hidden'} ${piVisible ? 'pi-open' : ''}`} style={theme}>
     {sidebarVisible && <aside className="sidebar" aria-label="笔记库导航">
@@ -307,7 +327,7 @@ export function App() {
       </nav>
       <div className="section-title"><span>项目</span><IconButton label="新建项目" onClick={() => { setProjectName(''); setProjectDialog(true); }}><Plus size={15} /></IconButton></div>
       <div className="folder-scroll">
-        {snapshot.folders.map(folder => <FolderRow key={folder.id} folder={folder} route={route} originID={snapshot.originFolderID} expanded={expanded} setExpanded={setExpanded} onNavigate={id => void navigate({ kind: 'project', id })} onDocument={id => void openDocument(id)} />)}
+        {snapshot.folders.map(folder => <FolderRow key={folder.id} folder={folder} route={route} originID={snapshot.originFolderID} expanded={expanded} setExpanded={changeExpanded} onNavigate={id => void navigate({ kind: 'project', id })} onDocument={id => void openDocument(id)} />)}
         {snapshot.documents.map(file => <Button key={file.id} className={`nav-row file-row ${snapshot.document?.id === file.id ? 'active' : ''}`} onClick={() => void openDocument(file.id)}><FileText size={15} /><span>{file.name}</span></Button>)}
       </div>
       <Button className="nav-row settings-row" onClick={() => void invoke('settings')}><Settings size={16} /><span>设置</span></Button>
@@ -315,15 +335,14 @@ export function App() {
 
     <main className="main-column">
       <header className="content-header">
-        {!sidebarVisible && <IconButton label="展开导航栏" onClick={() => setVisibility('sidebarVisible', true)}><PanelLeft size={17} /></IconButton>}
-        <div className="breadcrumb"><span>{snapshot.workspaceName}</span><span className="slash">/</span><span>{query ? '搜索' : snapshot.document?.name ?? route.title}</span></div>
+        <div className="breadcrumb"><span>{snapshot.workspaceName}</span><span className="slash">/</span><span>{query ? '搜索' : snapshot.document?.relativePath ?? snapshot.document?.name ?? route.title}</span></div>
         <div className="header-actions">
-          {isDocument && <Button className="button small primary" disabled={saving || navigating || !snapshot.document?.hasChanges} onClick={() => void saveDocument()}>保存 <kbd>⌘↵</kbd></Button>}
-          {!piVisible && <IconButton label="展开 Pi" onClick={() => setVisibility('piVisible', true)}><PanelRight size={17} /></IconButton>}
+          {isSource && <><IconButton label="返回记录" disabled={navigating} onClick={() => void setDocumentView('records')}><ArrowLeft size={16} /></IconButton><Button className="button small primary" disabled={saving || navigating || !snapshot.document?.hasChanges} onClick={() => void saveDocument()}>保存 <kbd>⌘↵</kbd></Button></>}
+          {isDocument && !isSource && <IconButton label="编辑 Markdown 源文件" disabled={navigating} onClick={() => void setDocumentView('source')}><FileCode2 size={17} /></IconButton>}
         </div>
       </header>
       {shownError && <div className="error-banner" role="alert"><span>{shownError}</span><IconButton label="关闭提示" onClick={() => { setError(null); }}><X size={14} /></IconButton></div>}
-      {!snapshot.hasLibrary ? <div className="empty-state"><FolderOpen size={26} /><p>选择一个文件夹，开始记录。</p><Button className="button primary" disabled={navigating} onClick={() => void transition('chooseLibrary')}>选择笔记库</Button></div> : isDocument ? <div className="document-container" onMouseUp={() => {
+      {!snapshot.hasLibrary ? <div className="empty-state"><FolderOpen size={26} /><p>选择一个文件夹，开始记录。</p><Button className="button primary" disabled={navigating} onClick={() => void transition('chooseLibrary')}>选择笔记库</Button></div> : isSource ? <div className="document-container" onMouseUp={() => {
         const text = documentEditor.current?.selection();
         if (text) { const selected = window.getSelection(); const rect = selected?.rangeCount ? selected.getRangeAt(0).getBoundingClientRect() : new DOMRect(360, 180, 1, 1); setSelection({ text, rect }); }
       }}>
@@ -331,12 +350,16 @@ export function App() {
         <Editor ref={documentEditor} key={snapshot.document!.id} value={documentText} onChange={changeDocument} onSubmit={() => void saveDocument()} label="Markdown 文档" document readOnly={navigating} />
       </div> : <div className="content-scroll" ref={contentScroll} onScroll={() => setSelection(null)}>
         <div className="recording-content">
+          {isDocument && snapshot.document?.hasChanges && !snapshot.document.conflict && <div className="conflict-note">源文件有未保存的修改，新增记录前请先处理。<Button className="text-button" onClick={() => void setDocumentView('source')}>查看源码草稿</Button></div>}
           <section className="composer" aria-label="新记录">
             <Editor ref={composer} key={`composer-${scopeRef.current}`} value={draft} onChange={changeDraft} onSubmit={() => void saveRecord()} placeholder="记下此刻的想法…" label="记录输入框" readOnly={navigating} />
             <div className="composer-toolbar"><span className="composer-spacer" /><Button className="button primary save-button" disabled={saving || navigating || !draft.trim()} onClick={() => void saveRecord()}>{saving ? '保存中…' : saved ? <><Check size={14} />已保存</> : <>保存 <kbd>⌘↵</kbd></>}</Button></div>
           </section>
           {!!query && !!snapshot.documentResults?.length && <div className="document-results">{snapshot.documentResults.map(file => <Button key={file.id} className="nav-row" onClick={() => void openDocument(file.id)}><FileText size={14} /><span>{file.name}</span></Button>)}</div>}
           <div className="record-list" aria-label="记录">
+            {isDocument && !query && !!documentBody.trim() && <article className="record-card document-body" data-document-body onMouseUp={event => { if (event.detail < 2) captureSelection(); }}>
+              <div className="markdown" onDoubleClick={event => { if (!(event.target as Element).closest('a, button, input, textarea, [role="menuitem"]')) void setDocumentView('source'); }}><Markdown remarkPlugins={[remarkGfm]} components={{ a: ({ children, href }) => <a href={href} onClick={event => event.stopPropagation()} target="_blank" rel="noreferrer">{children}</a> }}>{documentBody}</Markdown></div>
+            </article>}
             {snapshot.records.slice(0, limit).map(record => editing?.id === record.id ? <article key={record.id} className="record-card editing-card">
               <time className="record-time">{record.timestamp}</time>
               <Editor key={`edit-${record.id}`} value={editText} onChange={text => { setEditText(text); void invoke('updateRecordDraft', { id: record.id, text }); }} onSubmit={() => void saveEdit()} label="修改记录" autofocus readOnly={navigating || saving} />
@@ -344,19 +367,19 @@ export function App() {
             </article> : <ContextMenu.Root key={record.id}>
               <ContextMenu.Trigger render={<article />} className={`record-card ${snapshot.selectedRecordID === record.id ? 'selected' : ''}`} data-record-id={record.id} onClick={() => {
                 if (!window.getSelection()?.toString()) void invoke('selectRecord', { id: record.id });
-              }} onMouseUp={() => captureSelection(record.id)}>
+              }} onMouseUp={event => { if (event.detail < 2) captureSelection(record.id); }}>
                 <time className="record-time">{record.timestamp}</time>
-                <div className="markdown"><Markdown remarkPlugins={[remarkGfm]} components={{ a: ({ children, href }) => <a href={href} onClick={event => { event.stopPropagation(); }} target="_blank" rel="noreferrer">{children}</a> }}>{record.text}</Markdown></div>
+                <div className="markdown" onDoubleClick={event => { if (!(event.target as Element).closest('a, button, input, textarea, [role="menuitem"]')) startEdit(record); }}><Markdown remarkPlugins={[remarkGfm]} components={{ a: ({ children, href }) => <a href={href} onClick={event => { event.stopPropagation(); }} target="_blank" rel="noreferrer">{children}</a> }}>{record.text}</Markdown></div>
               </ContextMenu.Trigger>
               <ContextMenu.Portal><ContextMenu.Positioner className="menu-positioner"><ContextMenu.Popup className="menu-popup">
                 <ContextMenu.Item className="menu-item" onClick={() => void invoke('copyText', { text: record.text })}><Copy size={14} />复制</ContextMenu.Item>
                 {record.editable && <ContextMenu.Item className="menu-item" onClick={() => startEdit(record)}>修改记录</ContextMenu.Item>}
                 <ContextMenu.Item className="menu-item" onClick={() => void invoke('addContext', { recordID: record.id, text: record.text }).then(reply => { if (reply.ok) setVisibility('piVisible', true); })}>加入 Pi 上下文</ContextMenu.Item>
                 <ContextMenu.Separator className="menu-separator" />
-                <ContextMenu.Item className="menu-item" onClick={() => void openDocument(record.sourceFileID)}>打开源文件</ContextMenu.Item>
+                <ContextMenu.Item className="menu-item" onClick={() => void openDocument(record.sourceFileID).then(reply => { if (reply?.ok) void setDocumentView('source'); })}>编辑源文件</ContextMenu.Item>
               </ContextMenu.Popup></ContextMenu.Positioner></ContextMenu.Portal>
             </ContextMenu.Root>)}
-            {snapshot.records.length === 0 && <div className="list-empty">{snapshot.loading ? '正在读取…' : query ? '没有找到相关记录' : '从上面记下第一条想法。'}</div>}
+            {snapshot.records.length === 0 && (!!query || !documentBody.trim()) && <div className="list-empty">{snapshot.loading ? '正在读取…' : query ? '没有找到相关记录' : '从上面记下第一条想法。'}</div>}
             {snapshot.recordCount > Math.min(limit, snapshot.records.length) && <Button className="load-more" onClick={() => { setLimit(value => value + 40); if (limit + 40 > snapshot.records.length) void invoke('loadMore'); }}>加载更多</Button>}
           </div>
         </div>
@@ -364,7 +387,7 @@ export function App() {
     </main>
 
     {piVisible && <aside className="pi-column" aria-label="Pi 助手">
-      <header className="pi-header"><span className="pi-scope">{route.kind === 'project' ? route.title : snapshot.workspaceName}</span><IconButton label="新对话" disabled={navigating} onClick={() => void transition('newConversation')}><Plus size={17} /></IconButton><IconButton label="收起 Pi" onClick={() => setVisibility('piVisible', false)}><PanelRight size={17} /></IconButton></header>
+      <header className="pi-header"><span className="pi-scope">{route.kind === 'project' ? route.title : snapshot.workspaceName}</span><IconButton label="新对话" disabled={navigating} onClick={() => void transition('newConversation')}><Plus size={17} /></IconButton><IconButton label="收起 Pi" onClick={() => setVisibility('piVisible', false)}><X size={16} /></IconButton></header>
       <div className="pi-messages" ref={piScroll}>
         {pi.messages.map(message => <div key={message.id} className={`pi-message ${message.role === 'user' ? 'user-message' : ''}`}><div className="markdown"><Markdown remarkPlugins={[remarkGfm]}>{message.text}</Markdown></div></div>)}
         {pi.isRunning && <div className="pi-activity"><span className="loading-dot" />{pi.activity || '正在思考…'}</div>}
@@ -417,16 +440,6 @@ function FolderRow({ folder, route, originID, expanded, setExpanded, onNavigate,
       {folder.files.map(file => <Button key={file.id} className={`nav-row file-row ${route.kind === 'document' && route.id === file.id ? 'active' : ''}`} onClick={() => onDocument(file.id)}><FileText size={14} /><span>{file.name}</span></Button>)}
     </Collapsible.Panel>
   </Collapsible.Root>;
-}
-
-function revealFolder(current: Set<string>, folders: Folder[], target: string): Set<string> {
-  const next = new Set(current);
-  const find = (nodes: Folder[], parents: string[]): boolean => nodes.some(folder => {
-    if (folder.id === target) { [...parents, folder.id].forEach(id => next.add(id)); return true; }
-    return find(folder.children, [...parents, folder.id]);
-  });
-  find(folders, []);
-  return next;
 }
 
 function makeRequestID(): string {

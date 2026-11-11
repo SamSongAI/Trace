@@ -18,9 +18,12 @@ final class MemoLibraryModel: ObservableObject {
     @Published private(set) var selectedRecord: MemoRecord?
     @Published private(set) var openedDocument: URL?
     @Published private(set) var documentConflict = false
+    @Published private(set) var documentViewMode = "records"
+    @Published private(set) var documentRecords: [MemoRecord] = []
+    @Published private(set) var documentBody = ""
     @Published var documentText = "" {
         didSet {
-            if let url = openedDocument {
+            if !isChangingLibrary, let url = openedDocument {
                 var drafts = settings.libraryWorkspaceDrafts
                 drafts[url.path] = documentText == documentSnapshot ? nil : documentText
                 drafts[documentBaselineKey(url)] = documentText == documentSnapshot ? nil : documentSnapshot
@@ -29,6 +32,9 @@ final class MemoLibraryModel: ObservableObject {
         }
     }
     private var documentSnapshot = ""
+    private var documentSnapshotExists = true
+    private var documentDiskSnapshot = ""
+    private var documentDiskExists = true
     private var draftRoot: String
     private var isChangingLibrary = false
     @Published var query = "" { didSet { updateFilter() } }
@@ -48,9 +54,10 @@ final class MemoLibraryModel: ObservableObject {
     }
     @Published var draft: String {
         didSet {
-            settings.libraryDraftText = draft
+            guard !isChangingLibrary else { return }
+            if openedDocument == nil { settings.libraryDraftText = draft }
             var drafts = settings.libraryWorkspaceDrafts
-            drafts[draftKey(selection)] = draft
+            drafts[currentDraftKey] = draft
             settings.libraryWorkspaceDrafts = drafts
         }
     }
@@ -129,6 +136,7 @@ final class MemoLibraryModel: ObservableObject {
                     let warning = snapshot.warnings.isEmpty ? nil : snapshot.warnings.joined(separator: "；")
                     if self.warning != warning { self.warning = warning }
                     if !self.hasLoaded { self.hasLoaded = true }
+                    self.refreshOpenedDocument()
                     self.updateFilter()
                 }
                 if self.needsReload {
@@ -157,9 +165,21 @@ final class MemoLibraryModel: ObservableObject {
             if let tag = draftTag, matchingSection == nil, !MemoTags.extract(from: text).contains(tag) {
                 content += "\n\n#\(tag)"
             }
-            // Route by the library selection without changing the quick-capture mode.
+            // A selected file is a record container; source editing is a separate draft.
             let destination: URL
-            if case .project(let directory) = selection {
+            if let document = openedDocument {
+                guard !hasDocumentChanges, !documentConflict else { throw LibraryEditError.sourceDraftPending }
+                guard document.isInside(rootURL) else { throw LibraryEditError.unsupported }
+                let updated = try LibraryFileEditor.appendRecord(content, at: document,
+                    expected: documentDiskSnapshot, expectedExists: documentDiskExists, now: now)
+                destination = document
+                documentDiskSnapshot = updated; documentDiskExists = true
+                documentSnapshot = updated; documentSnapshotExists = true
+                documentText = updated
+                documentConflict = false
+                updateDocumentProjection(updated, at: document)
+                updateFilter()
+            } else if case .project(let directory) = selection {
                 guard directory.isInside(rootURL), FileManager.default.fileExists(atPath: directory.path) else { throw LibraryEditError.unsupported }
                 let thread = ThreadConfig(name: directory.lastPathComponent, targetFile: directory.appendingPathComponent("记录.md").path)
                 let writer = ThreadWriter(settings: settings)
@@ -173,16 +193,18 @@ final class MemoLibraryModel: ObservableObject {
             lastSavedURL = destination
             let savedTag = draftTag
             draft = ""
-            switch selection {
-            case .project, .inbox: break
-            default:
-                selection = savedTag.map(MemoFilter.tag) ?? .all
+            if openedDocument == nil {
+                switch selection {
+                case .project, .inbox: break
+                default: selection = savedTag.map(MemoFilter.tag) ?? .all
+                }
             }
             draftTag = selection.tag
             saveError = nil
             NotificationCenter.default.post(name: .traceNotesChanged, object: nil)
             return true
         } catch {
+            if case LibraryEditError.changed = error, openedDocument != nil { documentConflict = true }
             saveError = "保存失败：\(error.localizedDescription)"
             return false
         }
@@ -209,7 +231,9 @@ final class MemoLibraryModel: ObservableObject {
 
     private func updateFilter() {
         // Search is global to the current library, independent of the browsed project.
-        let matches = records.filter { $0.matches(query: query, filter: query.isEmpty ? selection : .all) }
+        let matches: [MemoRecord]
+        if query.isEmpty, openedDocument != nil { matches = documentRecords }
+        else { matches = records.filter { $0.matches(query: query, filter: query.isEmpty ? selection : .all) } }
         if filteredRecords != matches { filteredRecords = matches }
         let terms = MemoRecord.normalized(query).split(whereSeparator: \.isWhitespace)
         let documents = terms.isEmpty ? [] : documentSearchIndex.filter { entry in terms.allSatisfy { entry.value.contains($0) } }.keys.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
@@ -226,6 +250,19 @@ final class MemoLibraryModel: ObservableObject {
         return rootURL
     }
 
+    private var currentDraftKey: String {
+        if let url = openedDocument { return documentCaptureKey(url) }
+        return draftKey(selection)
+    }
+
+    private func documentCaptureKey(_ url: URL) -> String { "capture|" + draftRoot + "|" + url.path }
+
+    private func persistCurrentCaptureDraft() {
+        var drafts = settings.libraryWorkspaceDrafts
+        drafts[currentDraftKey] = draft
+        settings.libraryWorkspaceDrafts = drafts
+    }
+
     private func draftKey(_ filter: MemoFilter) -> String {
         if case .project(let url) = filter { return draftRoot + "|" + url.path }
         return draftRoot + "|inbox"
@@ -233,14 +270,14 @@ final class MemoLibraryModel: ObservableObject {
 
     private func resetLibrary() {
         var drafts = settings.libraryWorkspaceDrafts
-        drafts[draftKey(selection)] = draft
+        drafts[currentDraftKey] = draft
         settings.libraryWorkspaceDrafts = drafts
         isChangingLibrary = true
         draftRoot = settings.vaultPath
         selection = .all
         draft = drafts[draftKey(.all)] ?? ""
         draftTag = nil
-        openedDocument = nil; documentConflict = false; selectedRecord = nil; expandedFolders = []
+        openedDocument = nil; documentConflict = false; documentRecords = []; documentBody = ""; documentViewMode = "records"; selectedRecord = nil; expandedFolders = []
         folders = []; documents = []; records = []; filteredRecords = []; documentResults = []; documentSearchIndex = [:]
         tagTree = []; warning = nil
         query = ""; hasLoaded = false
@@ -248,11 +285,29 @@ final class MemoLibraryModel: ObservableObject {
     }
 
     func navigate(to filter: MemoFilter) {
+        if case .project(let directory) = filter {
+            let target = directory.appendingPathComponent("记录.md")
+            openDocument(target, allowingMissing: true)
+            if openedDocument == target {
+                isChangingLibrary = true
+                selection = filter
+                isChangingLibrary = false
+                expandedFolders.insert(directory)
+            }
+            return
+        }
+        persistCurrentCaptureDraft()
+        let drafts = settings.libraryWorkspaceDrafts
+        isChangingLibrary = true
         openedDocument = nil
-        documentConflict = false
+        documentConflict = false; documentRecords = []; documentBody = ""; documentViewMode = "records"
         selectedRecord = nil
-        query = ""
         selection = filter
+        draft = drafts[draftKey(filter)] ?? ""
+        draftTag = filter.tag
+        isChangingLibrary = false
+        query = ""
+        updateFilter()
         saveError = nil
     }
 
@@ -271,35 +326,97 @@ final class MemoLibraryModel: ObservableObject {
         return folders.compactMap { $0.containing(selectedRecord.fileURL) }.first?.url == folder.url
     }
 
-    func openDocument(_ url: URL, discardingDraft: Bool = false) {
+    func openDocument(_ url: URL, discardingDraft: Bool = false, allowingMissing: Bool = false) {
         do {
-            let text = try String(contentsOf: url, encoding: .utf8)
+            guard url.isInside(rootURL), url.pathExtension.lowercased() == "md" else { throw LibraryEditError.unsupported }
+            let exists = FileManager.default.fileExists(atPath: url.path)
+            guard exists || (allowingMissing && url.lastPathComponent == "记录.md" && FileManager.default.fileExists(atPath: url.deletingLastPathComponent().path)) else { throw CocoaError(.fileReadNoSuchFile) }
+            let text = exists ? try String(contentsOf: url, encoding: .utf8) : ""
+            persistCurrentCaptureDraft()
             if discardingDraft {
                 var drafts = settings.libraryWorkspaceDrafts
                 drafts.removeValue(forKey: url.path)
                 drafts.removeValue(forKey: documentBaselineKey(url))
                 settings.libraryWorkspaceDrafts = drafts
             }
+            var drafts = settings.libraryWorkspaceDrafts
+            let captureKey = documentCaptureKey(url)
+            if url.lastPathComponent == "记录.md", drafts[captureKey] == nil,
+               let legacy = drafts.removeValue(forKey: draftRoot + "|" + url.deletingLastPathComponent().path) {
+                drafts[captureKey] = legacy
+                settings.libraryWorkspaceDrafts = drafts
+            }
+            let savedDraft = drafts[url.path]
+            isChangingLibrary = true
             selectedRecord = nil
             openedDocument = url
-            let drafts = settings.libraryWorkspaceDrafts
-            let savedDraft = drafts[url.path]
-            // A persisted draft must keep the version it was based on. Legacy
-            // drafts without a baseline are treated conservatively on save.
+            func reveal(_ folder: LibraryFolder) {
+                guard url.isInside(folder.url) else { return }
+                expandedFolders.insert(folder.url)
+                folder.children.forEach(reveal)
+            }
+            folders.forEach(reveal)
+            documentViewMode = "records"
             documentSnapshot = drafts[documentBaselineKey(url)] ?? savedDraft ?? text
+            documentSnapshotExists = exists
+            documentDiskSnapshot = text; documentDiskExists = exists
             documentText = savedDraft ?? text
+            draft = drafts[documentCaptureKey(url)] ?? ""
+            draftTag = nil
             documentConflict = savedDraft != nil && documentSnapshot != text
+            isChangingLibrary = false
             query = ""
+            updateDocumentProjection(text, at: url)
+            updateFilter()
             saveError = documentConflict ? LibraryEditError.changed.localizedDescription : nil
-        } catch { saveError = "打开失败：\(error.localizedDescription)" }
+        } catch { isChangingLibrary = false; saveError = "打开失败：\(error.localizedDescription)" }
+    }
+
+    func setDocumentView(_ mode: String) {
+        guard openedDocument != nil, ["records", "source"].contains(mode) else { return }
+        documentViewMode = mode
+    }
+
+    private func updateDocumentProjection(_ text: String, at url: URL) {
+        let kind: MemoFileKind = url.isInside(inboxURL) ? .daily : .thread(url.deletingPathExtension().lastPathComponent)
+        let projection = MarkdownMemoReader().projection(in: text, fileURL: url, kind: kind,
+            fallbackDate: .distantPast, sectionTitles: Set(settings.sectionTitles + NoteSection.defaultTitles + NoteSection.legacyDefaultTitles))
+        documentRecords = projection.records.sorted { $0.date == $1.date ? $0.sourceOrder < $1.sourceOrder : $0.date > $1.date }
+        documentBody = projection.documentBody
+    }
+
+    private func refreshOpenedDocument() {
+        guard let url = openedDocument else { return }
+        do {
+            let exists = FileManager.default.fileExists(atPath: url.path)
+            let text = exists ? try String(contentsOf: url, encoding: .utf8) : ""
+            guard text != documentDiskSnapshot || exists != documentDiskExists else { return }
+            let dirty = hasDocumentChanges
+            documentDiskSnapshot = text; documentDiskExists = exists
+            updateDocumentProjection(text, at: url)
+            if dirty || documentViewMode == "source" {
+                // React retains the visible source buffer while this file stays selected.
+                // Do not advance its save baseline behind that buffer after an external edit.
+                documentConflict = true
+                saveError = LibraryEditError.changed.localizedDescription
+            }
+            else {
+                documentSnapshot = text; documentSnapshotExists = exists
+                documentText = text
+                documentConflict = false
+            }
+        } catch { saveError = "无法刷新文档：\(error.localizedDescription)" }
     }
 
     @discardableResult
     func saveOpenDocument() -> Bool {
         guard let url = openedDocument else { return false }
         do {
-            try LibraryFileEditor.saveDocument(documentText, at: url, expected: documentSnapshot)
-            documentSnapshot = documentText
+            try LibraryFileEditor.saveDocument(documentText, at: url, expected: documentSnapshot, expectedExists: documentSnapshotExists)
+            documentSnapshot = documentText; documentSnapshotExists = true
+            documentDiskSnapshot = documentText; documentDiskExists = true
+            updateDocumentProjection(documentText, at: url)
+            updateFilter()
             var drafts = settings.libraryWorkspaceDrafts
             drafts.removeValue(forKey: url.path)
             drafts.removeValue(forKey: documentBaselineKey(url))
@@ -317,7 +434,9 @@ final class MemoLibraryModel: ObservableObject {
 
     func discardDocumentDraft() {
         guard let url = openedDocument else { return }
-        openDocument(url, discardingDraft: true)
+        let mode = documentViewMode
+        openDocument(url, discardingDraft: true, allowingMissing: !documentDiskExists)
+        documentViewMode = mode
     }
 
     private func documentBaselineKey(_ url: URL) -> String { "document-base|" + url.path }
@@ -325,7 +444,10 @@ final class MemoLibraryModel: ObservableObject {
     @discardableResult
     func edit(_ record: MemoRecord, text: String) -> Bool {
         do {
+            if openedDocument == record.fileURL, hasDocumentChanges { throw LibraryEditError.sourceDraftPending }
             try LibraryFileEditor.replace(record, with: text)
+            refreshOpenedDocument()
+            updateFilter()
             saveError = nil
             selectedRecord = nil
             NotificationCenter.default.post(name: .traceNotesChanged, object: nil)
@@ -336,7 +458,7 @@ final class MemoLibraryModel: ObservableObject {
     func createProject(name: String) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, name != ".", name != "..", !name.hasPrefix("."), !name.contains("/"), !name.contains(":"), !name.contains("\\"), settings.hasValidVaultPath else { return }
-        let url = rootURL.appendingPathComponent(name, isDirectory: true)
+        let url = rootURL.appendingPathComponent(name, isDirectory: true).standardizedFileURL.resolvingSymlinksInPath()
         do {
             guard !FileManager.default.fileExists(atPath: url.path) else { throw CocoaError(.fileWriteFileExists) }
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)

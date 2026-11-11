@@ -57,7 +57,7 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
     func handle(type: String, payload: [String: Any] = [:]) -> [String: Any] {
         do {
             pi.switchScope(to: model.workingDirectory)
-            let routeMutations: Set<String> = ["updateDraft", "createRecord", "editRecord", "updateRecordDraft", "updateDocument", "saveDocument", "sendPi", "updatePiDraft", "addContext"]
+            let routeMutations: Set<String> = ["updateDraft", "createRecord", "editRecord", "updateRecordDraft", "updateDocument", "saveDocument", "setDocumentView", "sendPi", "updatePiDraft", "addContext"]
             if routeMutations.contains(type) {
                 guard payload["routeID"] as? String == currentRouteID,
                       payload["scopeID"] as? String == model.workingDirectory.path else {
@@ -93,7 +93,10 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
                 } else { throw WorkspaceError.message("未知的位置。") }
                 pageSize = 50
                 pi.switchScope(to: model.workingDirectory)
-            case "search": model.query = try string("query", in: payload); pageSize = 50
+            case "search":
+                model.query = try string("query", in: payload)
+                if !model.query.isEmpty { model.setDocumentView("records") }
+                pageSize = 50
             case "loadMore": pageSize += 50
             case "updateDraft": model.draft = try text(in: payload)
             case "createRecord":
@@ -122,9 +125,13 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
                 settings.libraryWorkspaceDrafts = drafts
             case "openDocument":
                 let url = try file(try string("id", in: payload))
-                model.openDocument(url)
+                model.openDocument(url, allowingMissing: url.lastPathComponent == "记录.md")
                 guard model.openedDocument == url else { throw WorkspaceError.message(model.saveError ?? "无法打开文档。") }
                 pi.switchScope(to: model.workingDirectory)
+            case "setDocumentView":
+                let mode = try string("mode", in: payload)
+                guard ["records", "source"].contains(mode), model.openedDocument != nil else { throw WorkspaceError.message("文档视图无效。") }
+                model.setDocumentView(mode)
             case "updateDocument", "saveDocument":
                 let url = try file(try string("id", in: payload))
                 guard model.openedDocument == url else { throw WorkspaceError.message("文档已切换，请重新打开后保存。") }
@@ -176,7 +183,7 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
                     // Rendered Markdown can omit punctuation present in the source.
                     // Resolve the immutable record ID for provenance, and retain the selected snapshot verbatim.
                     context = LibraryContext(text: value, fileURL: source.fileURL, date: source.date)
-                } else if let url = model.openedDocument, model.documentText.contains(value) {
+                } else if let url = model.openedDocument {
                     context = LibraryContext(text: value, fileURL: url, date: Date())
                 } else { throw WorkspaceError.message("未找到选段来源，请重新选择。") }
                 pi.add(context)
@@ -245,6 +252,7 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
             "version": 1, "revision": revision, "workspaceName": model.workspaceName,
             "hasLibrary": settings.hasValidVaultPath, "route": route, "scopeID": model.workingDirectory.path,
             "query": model.query, "draft": model.draft, "records": records, "recordCount": model.filteredRecords.count,
+            "documentBody": model.openedDocument != nil ? model.documentBody : "",
             "folders": model.folders.map(folder), "documents": model.documents.map(fileEntry),
             "documentResults": model.documentResults.map(fileEntry), "loading": model.isLoading,
             "expandedFolders": model.expandedFolders.map(\.path),
@@ -260,8 +268,11 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
         if let record = model.selectedRecord { state["selectedRecordID"] = record.id }
         if let origin = model.folders.compactMap({ $0.containing(model.selectedRecord?.fileURL ?? URL(fileURLWithPath: "/")) }).first { state["originFolderID"] = origin.url.path }
         if let url = model.openedDocument {
-            state["document"] = ["id": url.path, "name": url.lastPathComponent, "text": model.documentText,
-                                 "hasChanges": model.hasDocumentChanges, "conflict": model.documentConflict]
+            let root = model.rootURL.standardizedFileURL.resolvingSymlinksInPath().path
+            let path = url.standardizedFileURL.resolvingSymlinksInPath().path
+            let relativePath = path.hasPrefix(root + "/") ? String(path.dropFirst(root.count + 1)) : url.lastPathComponent
+            state["document"] = ["id": url.path, "name": url.lastPathComponent, "relativePath": relativePath, "text": model.documentText,
+                                 "hasChanges": model.hasDocumentChanges, "conflict": model.documentConflict, "viewMode": model.documentViewMode]
         }
         return state
     }
@@ -279,7 +290,10 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     private func folder(_ value: LibraryFolder) -> [String: Any] {
-        ["id": value.url.path, "name": value.name, "children": value.children.map(folder), "files": value.files.map(fileEntry)]
+        var files = value.files
+        let defaultFile = value.url.appendingPathComponent("记录.md")
+        if model.openedDocument == defaultFile, !files.contains(defaultFile) { files.insert(defaultFile, at: 0) }
+        return ["id": value.url.path, "name": value.name, "children": value.children.map(folder), "files": files.map(fileEntry)]
     }
     private func fileEntry(_ value: URL) -> [String: Any] { ["id": value.path, "name": value.lastPathComponent] }
     private func context(_ value: LibraryContext) -> [String: Any] {
@@ -296,7 +310,7 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
     }
     private func record(in payload: [String: Any]) throws -> MemoRecord { try record(id: string("id", in: payload)) }
     private func record(id: String) throws -> MemoRecord {
-        guard let value = model.records.first(where: { $0.id == id }), value.fileURL.isInside(model.rootURL) else { throw WorkspaceError.message("这条记录已变化，请刷新后重试。") }
+        guard let value = (model.documentRecords + model.records).first(where: { $0.id == id }), value.fileURL.isInside(model.rootURL) else { throw WorkspaceError.message("这条记录已变化，请刷新后重试。") }
         return value
     }
     private func file(_ id: String) throws -> URL {
@@ -320,7 +334,11 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
                 "--surface": css(palette.surface), "--border": css(palette.border),
                 "--text": css(palette.textPrimary), "--text-secondary": css(palette.textSecondary),
                 "--muted": css(palette.caption), "--accent": css(palette.accentStrong),
-                "--selected": css(palette.selectedSurface), "--selected-text": css(palette.selectedText)]
+                "--selected": css(palette.selectedSurface), "--selected-text": css(palette.selectedText),
+                "--navigation-selection": css(palette.textPrimary.opacity(0.065)),
+                "--selection-background": css(palette.accentStrong.opacity(0.16)),
+                "--selection-border": css(palette.textSecondary.opacity(0.35)),
+                "--focus-ring": css(palette.textSecondary.opacity(0.5))]
     }
 }
 

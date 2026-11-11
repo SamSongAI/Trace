@@ -23,7 +23,7 @@ Every `⌘Tab` to your note app fragments your attention. The context switch cos
 
 **Trace solves this at the OS level.** One hotkey summons a floating panel. Type your thought, press `⌘Enter`, it's written to a local Markdown file. You never left your work.
 
-After capture, browse, filter by tag, and search in the main window. Both surfaces use the same local Markdown files.
+After capture, browse by document and search in the main window. Both surfaces use the same local Markdown files.
 
 **Design principles:**
 
@@ -42,7 +42,7 @@ Any App  ──hotkey──▶  Trace Panel  ──⌘Enter──▶  Local .md 
 - **Global hotkey** — Summon the capture panel from any app, fully customizable
 - **Main window (macOS)** — Collapsible project folders, timestamped record cards, inline record editing, and Markdown documents. Selecting a record reveals its project without changing the current feed
 - **Tags and search (macOS)** — Keep inline tags in your notes and search records and documents across the library. Press `⌘K` to search
-- **Project capture** — All records aggregates captures across the library. Inbox capture writes daily Markdown; project capture writes `记录.md` inside that folder. Drafts remain separate per project
+- **Document capture** — Selecting a Markdown file opens its record feed; new entries append to that exact file. Clicking a project opens its default `记录.md`. All records and Inbox still capture to the daily file. Capture drafts remain separate per document
 - **Daily / Topic modes** — Quick capture retains its daily or configured thread destination; switch with `⇧Tab`. The main window does not change that mode
 - **Pi sidebar (macOS)** — Add selected text as explicit context, inspect sources, remove excerpts, continue a conversation, and stop generation. Requires an installed and configured local `pi`; file tools are read-only. Requests use Pi's configured model service
 - **Custom categories** — Configurable buttons (e.g. "Ideas", "Tasks", "Links") that map to headings in your daily file
@@ -51,6 +51,8 @@ Any App  ──hotkey──▶  Trace Panel  ──⌘Enter──▶  Local .md 
 - **Pin mode** — Panel stays open after save for rapid-fire capture
 - **Native capture + React workspace** — SwiftUI/AppKit handles menu-bar capture and system integration; the main window uses the system WKWebView with bundled React, Base UI and CodeMirror assets. No Electron or local server is required
 - **Local reading and search** — Capture, browsing, and search work offline. The AI assistant is optional
+
+Double-click a record body to edit it. File selection opens a readable document/record view; use the explicit source-editing action for the complete Markdown editor. Ordinary prose stays intact instead of becoming artificially dated records. Capture drafts and source-editing drafts are kept separately, and external file changes block stale writes. Panel toggles live in the native window toolbar.
 
 ## 3. Use with Obsidian
 
