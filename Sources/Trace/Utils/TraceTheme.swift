@@ -93,44 +93,9 @@ struct TraceTheme {
         let selectedText: Color
     }
 
-    struct SettingsPalette {
-        let shellTop: Color
-        let shellMiddle: Color
-        let shellBottom: Color
-        let shellPrimaryGlow: Color
-        let shellSecondaryGlow: Color
-        let shellPanel: Color
-        let shellPanelBorder: Color
-        let cardBackground: Color
-        let cardBorder: Color
-        let cardShadow: Color
-        let headerEyebrow: Color
-        let headerTitle: Color
-        let headerSubtitle: Color
-        let sectionTitle: Color
-        let sectionDescription: Color
-        let rowLabel: Color
-        let fieldBackground: Color
-        let fieldBorder: Color
-        let fieldText: Color
-        let chipBackground: Color
-        let chipText: Color
-        let accent: Color
-        let accentStrong: Color
-        let primaryButtonText: Color
-        let primaryButtonHoverBackground: Color
-        let secondaryButtonBackground: Color
-        let secondaryButtonBorder: Color
-        let secondaryButtonText: Color
-        let mutedText: Color
-        let warningText: Color
-    }
-
     let preset: AppThemePreset
     let capture: CapturePalette
-    let settings: SettingsPalette
     let editor: CaptureTextEditor.Theme
-    let previewSwatches: [Color]
 
     static func make(for preset: AppThemePreset) -> TraceTheme {
         switch preset {
@@ -151,49 +116,11 @@ struct TraceTheme {
                     selectedSurface: Color(hex: 0x6C31E3),
                     selectedText: .white
                 ),
-                settings: SettingsPalette(
-                    shellTop: Color(hex: 0xFBF9FF),
-                    shellMiddle: Color(hex: 0xF1ECFA),
-                    shellBottom: Color(hex: 0xE6DFF5),
-                    shellPrimaryGlow: Color(hex: 0xA079FF, alpha: 0.22),
-                    shellSecondaryGlow: Color(hex: 0xF5B8D4, alpha: 0.18),
-                    shellPanel: Color.white.opacity(0.82),
-                    shellPanelBorder: Color(hex: 0xD6CEE8, alpha: 0.8),
-                    cardBackground: Color.white.opacity(0.96),
-                    cardBorder: Color(hex: 0xDDD4EE),
-                    cardShadow: Color.black.opacity(0.08),
-                    headerEyebrow: Color(hex: 0x7E58D8),
-                    headerTitle: Color(hex: 0x1E1930),
-                    headerSubtitle: Color(hex: 0x625B77),
-                    sectionTitle: Color(hex: 0x211B31),
-                    sectionDescription: Color(hex: 0x615875),
-                    rowLabel: Color(hex: 0x463E5B),
-                    fieldBackground: Color.white,
-                    fieldBorder: Color(hex: 0xD7CEE8),
-                    fieldText: Color(hex: 0x201A2F),
-                    chipBackground: Color(hex: 0xEFE8FA),
-                    chipText: Color(hex: 0x4A3B74),
-                    accent: Color(hex: 0xA079FF),
-                    accentStrong: Color(hex: 0x6C31E3),
-                    primaryButtonText: .white,
-                    primaryButtonHoverBackground: Color(hex: 0x5D24CF),
-                    secondaryButtonBackground: Color.white.opacity(0.74),
-                    secondaryButtonBorder: Color(hex: 0xD4CAE8, alpha: 0.92),
-                    secondaryButtonText: Color(hex: 0x241D36),
-                    mutedText: Color(hex: 0x7B7390),
-                    warningText: Color(hex: 0x6C31E3)
-                ),
                 editor: makeEditorTheme(
                     text: 0x1F2328,
                     placeholder: 0xA79FBC,
                     insertion: 0x1F2328
-                ),
-                previewSwatches: [
-                    Color(hex: 0xF8F7FC),
-                    Color(hex: 0xA079FF),
-                    Color(hex: 0x6C31E3),
-                    Color(hex: 0x1D1A26)
-                ]
+                )
             )
         case .dark:
             return TraceTheme(
@@ -212,49 +139,11 @@ struct TraceTheme {
                     selectedSurface: Color(hex: 0xF5F5F5),
                     selectedText: Color(hex: 0x101010)
                 ),
-                settings: SettingsPalette(
-                    shellTop: Color(hex: 0x111111),
-                    shellMiddle: Color(hex: 0x0C0C0C),
-                    shellBottom: Color(hex: 0x080808),
-                    shellPrimaryGlow: Color.white.opacity(0.06),
-                    shellSecondaryGlow: Color.white.opacity(0.03),
-                    shellPanel: Color(hex: 0x131313, alpha: 0.86),
-                    shellPanelBorder: Color(hex: 0x2C2C2C, alpha: 0.96),
-                    cardBackground: Color(hex: 0x171717),
-                    cardBorder: Color(hex: 0x292929),
-                    cardShadow: Color.black.opacity(0.34),
-                    headerEyebrow: Color(hex: 0xD5D5D5),
-                    headerTitle: Color(hex: 0xF5F5F5),
-                    headerSubtitle: Color(hex: 0xCFCFCF),
-                    sectionTitle: Color(hex: 0xF0F0F0),
-                    sectionDescription: Color(hex: 0xBABABA),
-                    rowLabel: Color(hex: 0xE2E2E2),
-                    fieldBackground: Color(hex: 0x1A1A1A),
-                    fieldBorder: Color(hex: 0x343434),
-                    fieldText: Color(hex: 0xF5F5F5),
-                    chipBackground: Color(hex: 0x202020),
-                    chipText: Color(hex: 0xEEEEEE),
-                    accent: Color(hex: 0xF5F5F5),
-                    accentStrong: Color(hex: 0xFFFFFF),
-                    primaryButtonText: Color(hex: 0x101010),
-                    primaryButtonHoverBackground: Color(hex: 0xE5E5E5),
-                    secondaryButtonBackground: Color.white.opacity(0.07),
-                    secondaryButtonBorder: Color(hex: 0x3A3A3A, alpha: 0.96),
-                    secondaryButtonText: Color(hex: 0xEFEFEF),
-                    mutedText: Color(hex: 0xA8A8A8),
-                    warningText: Color(hex: 0xF5F5F5)
-                ),
                 editor: makeEditorTheme(
                     text: 0xF5F5F5,
                     placeholder: 0xB0B0B0,
                     insertion: 0xFFFFFF
-                ),
-                previewSwatches: [
-                    Color(hex: 0x101010),
-                    Color(hex: 0x1A1A1A),
-                    Color(hex: 0x7E7E7E),
-                    Color(hex: 0xF5F5F5)
-                ]
+                )
             )
         case .paper:
             return TraceTheme(
@@ -273,49 +162,11 @@ struct TraceTheme {
                     selectedSurface: Color(hex: 0x191919),
                     selectedText: Color(hex: 0xF0EFED)
                 ),
-                settings: SettingsPalette(
-                    shellTop: Color(hex: 0xFCFBF8),
-                    shellMiddle: Color(hex: 0xF4F1EA),
-                    shellBottom: Color(hex: 0xECE7DE),
-                    shellPrimaryGlow: Color(hex: 0xD6CEC2, alpha: 0.24),
-                    shellSecondaryGlow: Color(hex: 0xF0EEE6, alpha: 0.18),
-                    shellPanel: Color.white.opacity(0.78),
-                    shellPanelBorder: Color(hex: 0xE0D9CF, alpha: 0.9),
-                    cardBackground: Color(hex: 0xFFFCF7),
-                    cardBorder: Color(hex: 0xE5DED5),
-                    cardShadow: Color.black.opacity(0.06),
-                    headerEyebrow: Color(hex: 0x383836),
-                    headerTitle: Color(hex: 0x1B1B1A),
-                    headerSubtitle: Color(hex: 0x5D5852),
-                    sectionTitle: Color(hex: 0x1C1B1A),
-                    sectionDescription: Color(hex: 0x635D56),
-                    rowLabel: Color(hex: 0x3F3B36),
-                    fieldBackground: Color.white,
-                    fieldBorder: Color(hex: 0xE2DBD0),
-                    fieldText: Color(hex: 0x1C1B1A),
-                    chipBackground: Color(hex: 0xF3EEE6),
-                    chipText: Color(hex: 0x3A3733),
-                    accent: Color(hex: 0x383836),
-                    accentStrong: Color(hex: 0x191919),
-                    primaryButtonText: .white,
-                    primaryButtonHoverBackground: Color(hex: 0x303030),
-                    secondaryButtonBackground: Color.white.opacity(0.82),
-                    secondaryButtonBorder: Color(hex: 0xDDD5CB, alpha: 0.96),
-                    secondaryButtonText: Color(hex: 0x24211E),
-                    mutedText: Color(hex: 0x7E776F),
-                    warningText: Color(hex: 0x191919)
-                ),
                 editor: makeEditorTheme(
                     text: 0x191919,
                     placeholder: 0x9E968E,
                     insertion: 0x191919
-                ),
-                previewSwatches: [
-                    Color(hex: 0xFFFCF7),
-                    Color(hex: 0xF3EEE6),
-                    Color(hex: 0x383836),
-                    Color(hex: 0x191919)
-                ]
+                )
             )
         case .dune:
             return TraceTheme(
@@ -334,49 +185,11 @@ struct TraceTheme {
                     selectedSurface: Color(hex: 0xB85F3F),
                     selectedText: .white
                 ),
-                settings: SettingsPalette(
-                    shellTop: Color(hex: 0xF7F3E9),
-                    shellMiddle: Color(hex: 0xEFE8DC),
-                    shellBottom: Color(hex: 0xE5DCCD),
-                    shellPrimaryGlow: Color(hex: 0xD97757, alpha: 0.22),
-                    shellSecondaryGlow: Color(hex: 0xE8E0D0, alpha: 0.18),
-                    shellPanel: Color.white.opacity(0.74),
-                    shellPanelBorder: Color(hex: 0xDDD2C0, alpha: 0.9),
-                    cardBackground: Color(hex: 0xFFF9EF),
-                    cardBorder: Color(hex: 0xE3D8C7),
-                    cardShadow: Color.black.opacity(0.08),
-                    headerEyebrow: Color(hex: 0xC4694B),
-                    headerTitle: Color(hex: 0x2F2B25),
-                    headerSubtitle: Color(hex: 0x6A645C),
-                    sectionTitle: Color(hex: 0x302C27),
-                    sectionDescription: Color(hex: 0x6C665F),
-                    rowLabel: Color(hex: 0x4C463F),
-                    fieldBackground: Color.white.opacity(0.96),
-                    fieldBorder: Color(hex: 0xE2D7C6),
-                    fieldText: Color(hex: 0x302C27),
-                    chipBackground: Color(hex: 0xF3E7D8),
-                    chipText: Color(hex: 0x5B4D43),
-                    accent: Color(hex: 0xD97757),
-                    accentStrong: Color(hex: 0xB85F3F),
-                    primaryButtonText: .white,
-                    primaryButtonHoverBackground: Color(hex: 0xA45033),
-                    secondaryButtonBackground: Color.white.opacity(0.82),
-                    secondaryButtonBorder: Color(hex: 0xDCCFBE, alpha: 0.95),
-                    secondaryButtonText: Color(hex: 0x342F28),
-                    mutedText: Color(hex: 0x898277),
-                    warningText: Color(hex: 0xB85F3F)
-                ),
                 editor: makeEditorTheme(
                     text: 0x2F2D29,
                     placeholder: 0xA6A197,
                     insertion: 0xD97757
-                ),
-                previewSwatches: [
-                    Color(hex: 0xFFF9EF),
-                    Color(hex: 0xF0EEE6),
-                    Color(hex: 0xD97757),
-                    Color(hex: 0xB85F3F)
-                ]
+                )
             )
         }
     }

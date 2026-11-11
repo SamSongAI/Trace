@@ -62,7 +62,6 @@ kbd { font: inherit; font-size: 10px; letter-spacing: -.3px; opacity: .65; white
 .folder-name span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .folder-children { padding-left: 13px; }
 .folder-children .file-row { font-size: 11px; gap: 7px; min-height: 30px; padding-left: 23px; }
-.settings-row { margin-top: 15px; }
 .main-column { display: flex; flex-direction: column; flex: 1; min-width: 340px; height: 100%; }
 .content-header { height: 57px; min-height: 57px; display: flex; align-items: center; padding: 0 30px; gap: 13px; user-select: none; }
 .breadcrumb { display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--text-secondary); font-size: 12px; }

@@ -35,12 +35,6 @@ enum SettingKeys {
     static let noteWriteMode = "trace.noteWriteMode"
     static let hotKeyCode = "trace.hotKeyCode"
     static let hotKeyModifiers = "trace.hotKeyModifiers"
-    static let sendNoteKeyCode = "trace.sendNoteKeyCode"
-    static let sendNoteModifiers = "trace.sendNoteModifiers"
-    static let appendNoteKeyCode = "trace.appendNoteKeyCode"
-    static let appendNoteModifiers = "trace.appendNoteModifiers"
-    static let modeToggleKeyCode = "trace.modeToggleKeyCode"
-    static let modeToggleModifiers = "trace.modeToggleModifiers"
     static let launchAtLogin = "trace.launchAtLogin"
     static let panelOriginX = "trace.panel.originX"
     static let panelOriginY = "trace.panel.originY"
@@ -53,7 +47,6 @@ enum SettingKeys {
     static let markdownEntrySeparatorStyle = "trace.markdownEntrySeparatorStyle"
     static let lastUsedSectionIndex = "trace.lastUsedSectionIndex"
     static let threadConfigs = "trace.threadConfigs"
-    static let lastUsedThreadId = "trace.lastUsedThreadId"
     static let draftText = "trace.draftText"
     static let libraryDraftText = "trace.libraryDraftText"
     static let libraryDraftTag = "trace.libraryDraftTag"
@@ -68,12 +61,6 @@ enum LegacySettingKeys {
     static let noteWriteMode = "flashnote.noteWriteMode"
     static let hotKeyCode = "flashnote.hotKeyCode"
     static let hotKeyModifiers = "flashnote.hotKeyModifiers"
-    static let sendNoteKeyCode = "flashnote.sendNoteKeyCode"
-    static let sendNoteModifiers = "flashnote.sendNoteModifiers"
-    static let appendNoteKeyCode = "flashnote.appendNoteKeyCode"
-    static let appendNoteModifiers = "flashnote.appendNoteModifiers"
-    static let modeToggleKeyCode = "flashnote.modeToggleKeyCode"
-    static let modeToggleModifiers = "flashnote.modeToggleModifiers"
     static let launchAtLogin = "flashnote.launchAtLogin"
     static let panelOriginX = "flashnote.panel.originX"
     static let panelOriginY = "flashnote.panel.originY"
@@ -300,12 +287,6 @@ final class AppSettings: ObservableObject {
     private static let currentSectionTitleOrderVersion = 2
     private static let defaultGlobalHotKeyCode = UInt32(kVK_ANSI_N)
     private static let defaultGlobalHotKeyModifiers = UInt32(cmdKey)
-    private static let defaultSendNoteKeyCode = UInt32(kVK_Return)
-    private static let defaultSendNoteModifiers = UInt32(cmdKey)
-    private static let defaultAppendNoteKeyCode = UInt32(kVK_Return)
-    private static let defaultAppendNoteModifiers = UInt32(cmdKey | shiftKey)
-    private static let defaultModeToggleKeyCode = UInt32(kVK_Tab)
-    private static let defaultModeToggleModifiers = UInt32(shiftKey)
 
     private let defaults: UserDefaults
     private let fileManager: FileManager
@@ -362,57 +343,6 @@ final class AppSettings: ObservableObject {
                 return
             }
             defaults.set(Int(hotKeyModifiers), forKey: SettingKeys.hotKeyModifiers)
-        }
-    }
-
-    @Published var sendNoteKeyCode: UInt32 {
-        didSet {
-            defaults.set(Int(sendNoteKeyCode), forKey: SettingKeys.sendNoteKeyCode)
-        }
-    }
-
-    @Published var sendNoteModifiers: UInt32 {
-        didSet {
-            let normalized = KeyboardShortcut.sanitizedCarbonModifiers(sendNoteModifiers)
-            if normalized != sendNoteModifiers {
-                sendNoteModifiers = normalized
-                return
-            }
-            defaults.set(Int(sendNoteModifiers), forKey: SettingKeys.sendNoteModifiers)
-        }
-    }
-
-    @Published var appendNoteKeyCode: UInt32 {
-        didSet {
-            defaults.set(Int(appendNoteKeyCode), forKey: SettingKeys.appendNoteKeyCode)
-        }
-    }
-
-    @Published var appendNoteModifiers: UInt32 {
-        didSet {
-            let normalized = KeyboardShortcut.sanitizedCarbonModifiers(appendNoteModifiers)
-            if normalized != appendNoteModifiers {
-                appendNoteModifiers = normalized
-                return
-            }
-            defaults.set(Int(appendNoteModifiers), forKey: SettingKeys.appendNoteModifiers)
-        }
-    }
-
-    @Published var modeToggleKeyCode: UInt32 {
-        didSet {
-            defaults.set(Int(modeToggleKeyCode), forKey: SettingKeys.modeToggleKeyCode)
-        }
-    }
-
-    @Published var modeToggleModifiers: UInt32 {
-        didSet {
-            let normalized = KeyboardShortcut.sanitizedCarbonModifiers(modeToggleModifiers)
-            if normalized != modeToggleModifiers {
-                modeToggleModifiers = normalized
-                return
-            }
-            defaults.set(Int(modeToggleModifiers), forKey: SettingKeys.modeToggleModifiers)
         }
     }
 
@@ -531,34 +461,6 @@ final class AppSettings: ObservableObject {
             let candidate = value == 0 ? Self.defaultGlobalHotKeyModifiers : UInt32(value)
             return KeyboardShortcut.sanitizedCarbonModifiers(candidate)
         }()
-        sendNoteKeyCode = {
-            let value = defaults.integer(forKey: SettingKeys.sendNoteKeyCode)
-            return value == 0 ? Self.defaultSendNoteKeyCode : UInt32(value)
-        }()
-        sendNoteModifiers = {
-            let value = defaults.integer(forKey: SettingKeys.sendNoteModifiers)
-            let candidate = value == 0 ? Self.defaultSendNoteModifiers : UInt32(value)
-            return KeyboardShortcut.sanitizedCarbonModifiers(candidate)
-        }()
-        appendNoteKeyCode = {
-            let value = defaults.integer(forKey: SettingKeys.appendNoteKeyCode)
-            return value == 0 ? Self.defaultAppendNoteKeyCode : UInt32(value)
-        }()
-        appendNoteModifiers = {
-            let value = defaults.integer(forKey: SettingKeys.appendNoteModifiers)
-            let candidate = value == 0 ? Self.defaultAppendNoteModifiers : UInt32(value)
-            return KeyboardShortcut.sanitizedCarbonModifiers(candidate)
-        }()
-        modeToggleKeyCode = {
-            let value = defaults.integer(forKey: SettingKeys.modeToggleKeyCode)
-            return value == 0 ? Self.defaultModeToggleKeyCode : UInt32(value)
-        }()
-        modeToggleModifiers = {
-            let value = defaults.integer(forKey: SettingKeys.modeToggleModifiers)
-            let candidate = value == 0 ? Self.defaultModeToggleModifiers : UInt32(value)
-            return KeyboardShortcut.sanitizedCarbonModifiers(candidate)
-        }()
-
         launchAtLogin = defaults.bool(forKey: SettingKeys.launchAtLogin)
         let storedThemeRawValue = defaults.string(forKey: SettingKeys.appThemePreset)
         if let storedThemePreset = AppThemePreset.resolved(fromStoredRawValue: storedThemeRawValue) {
@@ -600,7 +502,6 @@ final class AppSettings: ObservableObject {
             threadConfigs = Self.defaultThreadConfigs
         }
 
-        normalizePanelShortcutCollisionsIfNeeded()
     }
 
     private static var defaultThreadConfigs: [ThreadConfig] {
@@ -638,70 +539,6 @@ final class AppSettings: ObservableObject {
 
     var hasValidVaultPath: Bool {
         vaultPathValidationIssue == nil
-    }
-
-    var defaultThread: ThreadConfig? {
-        let savedId = defaults.string(forKey: SettingKeys.lastUsedThreadId)
-        if let savedId = savedId,
-           let uuid = UUID(uuidString: savedId),
-           let config = threadConfigs.first(where: { $0.id == uuid }) {
-            return config
-        }
-        return threadConfigs.first
-    }
-
-    func addThread(name: String? = nil, targetFile: String? = nil, icon: String? = nil) {
-        let maxOrder = threadConfigs.map(\.order).max() ?? 0
-        let baseName = name ?? L10n.newThreadDefaultName
-
-        var sequence = 1
-        var finalName = baseName
-        var finalTargetFile: String
-
-        repeat {
-            if sequence > 1 {
-                finalName = "\(baseName)\(sequence)"
-            }
-            let folderName = sequence == 1 ? baseName : "\(baseName)\(sequence)"
-            finalTargetFile = "\(folderName)/Threads.md"
-            sequence += 1
-        } while threadConfigs.contains(where: { $0.name == finalName || $0.targetFile == finalTargetFile })
-
-        let config = ThreadConfig(
-            name: finalName,
-            targetFile: finalTargetFile,
-            icon: icon,
-            order: maxOrder + 1
-        )
-        threadConfigs.append(config)
-    }
-
-    func removeThread(_ config: ThreadConfig) {
-        threadConfigs.removeAll { $0.id == config.id }
-    }
-
-    func updateThread(_ config: ThreadConfig) {
-        if let index = threadConfigs.firstIndex(where: { $0.id == config.id }) {
-            var newConfigs = threadConfigs
-            newConfigs[index] = config
-            threadConfigs = newConfigs
-        }
-    }
-
-    func setLastUsedThread(_ config: ThreadConfig?) {
-        if let config = config {
-            defaults.set(config.id.uuidString, forKey: SettingKeys.lastUsedThreadId)
-        } else {
-            defaults.removeObject(forKey: SettingKeys.lastUsedThreadId)
-        }
-    }
-
-    var canAddThread: Bool {
-        threadConfigs.count < 9
-    }
-
-    var canRemoveThread: Bool {
-        threadConfigs.count > 1
     }
 
     var appTheme: TraceTheme {
@@ -804,27 +641,6 @@ final class AppSettings: ObservableObject {
         sectionTitles = Self.defaultSectionTitles
     }
 
-    func resetShortcutSettingsToDefault() {
-        hotKeyCode = Self.defaultGlobalHotKeyCode
-        hotKeyModifiers = Self.defaultGlobalHotKeyModifiers
-        sendNoteKeyCode = Self.defaultSendNoteKeyCode
-        sendNoteModifiers = Self.defaultSendNoteModifiers
-        appendNoteKeyCode = Self.defaultAppendNoteKeyCode
-        appendNoteModifiers = Self.defaultAppendNoteModifiers
-        modeToggleKeyCode = Self.defaultModeToggleKeyCode
-        modeToggleModifiers = Self.defaultModeToggleModifiers
-    }
-
-    private func normalizePanelShortcutCollisionsIfNeeded() {
-        guard sendNoteKeyCode == appendNoteKeyCode,
-              sendNoteModifiers == appendNoteModifiers else {
-            return
-        }
-
-        appendNoteKeyCode = Self.defaultAppendNoteKeyCode
-        appendNoteModifiers = Self.defaultAppendNoteModifiers
-    }
-
     private static var defaultSectionTitles: [String] {
         NoteSection.defaultTitles
     }
@@ -901,10 +717,6 @@ final class AppSettings: ObservableObject {
             (SettingKeys.noteWriteMode, LegacySettingKeys.noteWriteMode),
             (SettingKeys.hotKeyCode, LegacySettingKeys.hotKeyCode),
             (SettingKeys.hotKeyModifiers, LegacySettingKeys.hotKeyModifiers),
-            (SettingKeys.sendNoteKeyCode, LegacySettingKeys.sendNoteKeyCode),
-            (SettingKeys.sendNoteModifiers, LegacySettingKeys.sendNoteModifiers),
-            (SettingKeys.appendNoteKeyCode, LegacySettingKeys.appendNoteKeyCode),
-            (SettingKeys.appendNoteModifiers, LegacySettingKeys.appendNoteModifiers),
             (SettingKeys.launchAtLogin, LegacySettingKeys.launchAtLogin),
             (SettingKeys.panelOriginX, LegacySettingKeys.panelOriginX),
             (SettingKeys.panelOriginY, LegacySettingKeys.panelOriginY),

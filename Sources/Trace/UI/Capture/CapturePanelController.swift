@@ -40,7 +40,6 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         super.init()
         bindPinnedBehavior()
         bindDraftState()
-        bindDestinationState()
     }
 
     func toggle() {
@@ -66,7 +65,6 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         if viewModel.text.isEmpty {
             viewModel.text = settings.draftText
         }
-        refreshDestination()
         let panel = panel ?? buildPanel()
         self.panel = panel
         panel.appearance = NSAppearance(named: settings.appThemePreset == .dark ? .darkAqua : .aqua)
@@ -296,7 +294,6 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             let destination = try destinationURL(at: savedAt)
             try writer.saveCapture(text: trimmedText, now: savedAt)
             viewModel.lastSavedURL = destination
-            viewModel.destinationURL = destination
             NotificationCenter.default.post(name: .traceNotesChanged, object: nil)
 
             // Clear only the text that was just written. Feedback must not clear a later draft.
@@ -392,21 +389,6 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
 
     private func destinationURL(at date: Date = Date()) throws -> URL {
         try writer.dailyNoteFileURL(for: date)
-    }
-
-    private func refreshDestination() {
-        viewModel.destinationURL = try? destinationURL()
-    }
-
-    private func bindDestinationState() {
-        settings.objectWillChange
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.refreshDestination() }
-            .store(in: &cancellables)
-
-        NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
-            .sink { [weak self] _ in self?.refreshDestination() }
-            .store(in: &cancellables)
     }
 
     func windowDidMove(_ notification: Notification) {

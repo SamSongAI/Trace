@@ -36,12 +36,11 @@ final class AppThemeTests: XCTestCase {
         XCTAssertEqual(AppThemePreset.resolved(fromStoredRawValue: "anthropic"), .dune)
     }
 
-    func testEveryPresetResolvesToCompleteThemeTokens() {
+    func testEveryThemePreservesItsPresetIdentity() {
         for preset in AppThemePreset.allCases {
             let theme = preset.theme
 
             XCTAssertEqual(theme.preset, preset)
-            XCTAssertEqual(theme.previewSwatches.count, 4)
         }
     }
 

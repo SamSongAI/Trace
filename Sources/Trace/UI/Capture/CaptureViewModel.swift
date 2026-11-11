@@ -8,7 +8,6 @@ final class CaptureViewModel: ObservableObject {
     @Published var pastedImagePaths: [String] = []
     @Published var pastedImageMarkdowns: [String] = []
     @Published var isSending: Bool = false
-    @Published var destinationURL: URL?
     @Published var lastSavedURL: URL?
 
     func resetInput() {
