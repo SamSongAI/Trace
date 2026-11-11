@@ -330,7 +330,10 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
     private func folder(_ value: LibraryFolder) -> [String: Any] {
         var files = value.files
         let defaultFile = model.defaultDocumentURL(in: value.url)
-        if model.openedDocument == defaultFile, !files.contains(defaultFile) { files.insert(defaultFile, at: 0) }
+        if model.openedDocument?.standardizedFileURL.resolvingSymlinksInPath() == defaultFile.standardizedFileURL.resolvingSymlinksInPath(),
+           !files.contains(where: { $0.standardizedFileURL.resolvingSymlinksInPath() == defaultFile.standardizedFileURL.resolvingSymlinksInPath() }) {
+            files.insert(defaultFile, at: 0)
+        }
         return ["id": value.url.standardizedFileURL.resolvingSymlinksInPath().path, "name": value.name, "children": value.children.map(folder), "files": files.map(fileEntry)]
     }
     private func fileEntry(_ value: URL) -> [String: Any] { ["id": value.standardizedFileURL.resolvingSymlinksInPath().path, "name": value.lastPathComponent] }

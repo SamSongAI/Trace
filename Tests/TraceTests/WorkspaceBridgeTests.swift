@@ -49,6 +49,21 @@ final class WorkspaceBridgeTests: XCTestCase {
         let folders = try XCTUnwrap(bridge.snapshot()["folders"] as? [[String: Any]])
         let id = try XCTUnwrap(folders.first?["id"] as? String)
         XCTAssertEqual(id, real.appendingPathComponent("项目").path)
+        let document = real.appendingPathComponent("项目/记录.md")
+        try "# 记录\n".write(to: document, atomically: true, encoding: .utf8)
+        _ = request(type: "openDocument", payload: ["id": document.path])
+        let refreshed = expectation(description: "refresh default file")
+        var didRefresh = false
+        let subscription = model.$isLoading.dropFirst().sink { loading in
+            if !loading && !didRefresh { didRefresh = true; refreshed.fulfill() }
+        }
+        model.reload()
+        wait(for: [refreshed], timeout: 5)
+        withExtendedLifetime(subscription) {}
+        let tree = try XCTUnwrap(bridge.snapshot()["folders"] as? [[String: Any]])
+        let files = try XCTUnwrap(tree.first?["files"] as? [[String: Any]])
+        XCTAssertEqual(files.filter { $0["id"] as? String == document.path }.count, 1)
+
         XCTAssertEqual(request(type: "setExpandedFolders", payload: ["ids": [id]])["ok"] as? Bool, true)
         XCTAssertEqual(bridge.snapshot()["expandedFolders"] as? [String], [id])
         XCTAssertEqual(request(type: "setExpandedFolders", payload: ["ids": []])["ok"] as? Bool, true)
