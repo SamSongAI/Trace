@@ -9,6 +9,7 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
     let pi: LibraryPiModel
     private let settings: AppSettings
     private let onSettings: () -> Void
+    private let revealInFinder: (URL) -> Void
     private var subscriptions = Set<AnyCancellable>()
     private var savedRequests: [String] = []
     private var entryReceipts: [String: String] = [:]
@@ -23,11 +24,13 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
     private let defaults = UserDefaults.standard
 
     init(settings: AppSettings, model: MemoLibraryModel, onSettings: @escaping () -> Void,
-         pi: LibraryPiModel = LibraryPiModel()) {
+         pi: LibraryPiModel = LibraryPiModel(),
+         revealInFinder: @escaping (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }) {
         self.settings = settings
         self.model = model
         self.pi = pi
         self.onSettings = onSettings
+        self.revealInFinder = revealInFinder
         super.init()
         pi.switchScope(to: model.workingDirectory)
         Publishers.Merge3(model.objectWillChange.map { _ in () }, pi.objectWillChange.map { _ in () }, settings.objectWillChange.map { _ in () })
@@ -142,6 +145,11 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
                 var drafts = settings.libraryWorkspaceDrafts
                 drafts.removeValue(forKey: "edit|" + record.id)
                 settings.libraryWorkspaceDrafts = drafts
+            case "revealInFinder":
+                let url = URL(fileURLWithPath: try string("id", in: payload)).standardizedFileURL.resolvingSymlinksInPath()
+                guard settings.hasValidVaultPath, url.isInside(model.rootURL) else { throw WorkspaceError.message("此位置不在当前笔记库中。") }
+                guard FileManager.default.fileExists(atPath: url.path) else { throw WorkspaceError.message("文件尚未保存或已被移走，无法在 Finder 中显示。") }
+                revealInFinder(url)
             case "openDocument":
                 let url = try file(try string("id", in: payload))
                 model.openDocument(url, allowingMissing: url == model.defaultDocumentURL(in: url.deletingLastPathComponent()))

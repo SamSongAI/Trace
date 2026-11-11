@@ -361,8 +361,8 @@ export function App() {
         </Menu.Popup></Menu.Positioner></Menu.Portal>
       </Menu.Root></div>
       <div className="folder-scroll">
-        {snapshot.folders.map(folder => <FolderRow key={folder.id} folder={folder} route={route} originID={snapshot.originFolderID} expanded={expanded} setExpanded={changeExpanded} onNavigate={id => void navigate({ kind: 'project', id })} onDocument={id => void openDocument(id)} onEntryAction={openEntryDialog} />)}
-        {snapshot.documents.map(file => <FileRow key={file.id} file={file} route={route} onDocument={id => void openDocument(id)} onEntryAction={openEntryDialog} />)}
+        {snapshot.folders.map(folder => <FolderRow key={folder.id} folder={folder} route={route} originID={snapshot.originFolderID} expanded={expanded} setExpanded={changeExpanded} onNavigate={id => void navigate({ kind: 'project', id })} onDocument={id => void openDocument(id)} onReveal={id => void invoke('revealInFinder', { id })} onEntryAction={openEntryDialog} />)}
+        {snapshot.documents.map(file => <FileRow key={file.id} file={file} route={route} onDocument={id => void openDocument(id)} onReveal={id => void invoke('revealInFinder', { id })} onEntryAction={openEntryDialog} />)}
       </div>
       <Button className="nav-row settings-row" onClick={() => void invoke('settings')}><Settings size={16} /><span>设置</span></Button>
     </aside>}
@@ -465,8 +465,8 @@ export function App() {
   </div>;
 }
 
-function FolderRow({ folder, route, originID, expanded, setExpanded, onNavigate, onDocument, onEntryAction }: {
-  folder: Folder; route: Route; originID?: string | null; expanded: Set<string>; setExpanded: React.Dispatch<React.SetStateAction<Set<string>>>; onNavigate(id: string): void; onDocument(id: string): void; onEntryAction: OpenEntryAction;
+function FolderRow({ folder, route, originID, expanded, setExpanded, onNavigate, onDocument, onReveal, onEntryAction }: {
+  folder: Folder; route: Route; originID?: string | null; expanded: Set<string>; setExpanded: React.Dispatch<React.SetStateAction<Set<string>>>; onNavigate(id: string): void; onDocument(id: string): void; onReveal(id: string): void; onEntryAction: OpenEntryAction;
 }) {
   const open = expanded.has(folder.id);
   const active = route.kind === 'project' && route.id === folder.id;
@@ -482,22 +482,24 @@ function FolderRow({ folder, route, originID, expanded, setExpanded, onNavigate,
         <ContextMenu.Item className="menu-item" onClick={() => onEntryAction({ type: 'createDocument', parentID: folder.id, targetName: folder.name, isFile: true })}><FileText size={14} />新建文档</ContextMenu.Item>
         <ContextMenu.Item className="menu-item" onClick={() => onEntryAction({ type: 'createFolder', parentID: folder.id, targetName: folder.name })}><FolderIcon size={14} />新建子文件夹</ContextMenu.Item>
         <ContextMenu.Separator className="menu-separator" />
+        <ContextMenu.Item className="menu-item" onClick={() => onReveal(folder.id)}>在 Finder 中显示</ContextMenu.Item>
         <ContextMenu.Item className="menu-item" onClick={() => onEntryAction({ type: 'renameEntry', id: folder.id, targetName: folder.name, initialName: folder.name })}>重命名</ContextMenu.Item>
       </ContextMenu.Popup></ContextMenu.Positioner></ContextMenu.Portal>
     </ContextMenu.Root>
     <Collapsible.Panel className="folder-children">
-      {folder.children.map(child => <FolderRow key={child.id} folder={child} route={route} originID={originID} expanded={expanded} setExpanded={setExpanded} onNavigate={onNavigate} onDocument={onDocument} onEntryAction={onEntryAction} />)}
-      {folder.files.map(file => <FileRow key={file.id} file={file} route={route} onDocument={onDocument} onEntryAction={onEntryAction} />)}
+      {folder.children.map(child => <FolderRow key={child.id} folder={child} route={route} originID={originID} expanded={expanded} setExpanded={setExpanded} onNavigate={onNavigate} onDocument={onDocument} onReveal={onReveal} onEntryAction={onEntryAction} />)}
+      {folder.files.map(file => <FileRow key={file.id} file={file} route={route} onDocument={onDocument} onReveal={onReveal} onEntryAction={onEntryAction} />)}
     </Collapsible.Panel>
   </Collapsible.Root>;
 }
 
-function FileRow({ file, route, onDocument, onEntryAction }: { file: FileItem; route: Route; onDocument(id: string): void; onEntryAction: OpenEntryAction }) {
+function FileRow({ file, route, onDocument, onReveal, onEntryAction }: { file: FileItem; route: Route; onDocument(id: string): void; onReveal(id: string): void; onEntryAction: OpenEntryAction }) {
   return <ContextMenu.Root>
     <ContextMenu.Trigger render={<Button />} className={`nav-row file-row ${route.kind === 'document' && route.id === file.id ? 'active' : ''}`} onClick={() => onDocument(file.id)} aria-keyshortcuts="F2" onKeyDown={event => {
       if (event.key === 'F2') { event.preventDefault(); event.stopPropagation(); onEntryAction({ type: 'renameEntry', id: file.id, targetName: file.name, initialName: file.name, isFile: true }); }
     }}><FileText size={14} /><span>{file.name}</span></ContextMenu.Trigger>
     <ContextMenu.Portal><ContextMenu.Positioner className="menu-positioner"><ContextMenu.Popup className="menu-popup">
+      <ContextMenu.Item className="menu-item" onClick={() => onReveal(file.id)}>在 Finder 中显示</ContextMenu.Item>
       <ContextMenu.Item className="menu-item" onClick={() => onEntryAction({ type: 'renameEntry', id: file.id, targetName: file.name, initialName: file.name, isFile: true })}>重命名</ContextMenu.Item>
     </ContextMenu.Popup></ContextMenu.Positioner></ContextMenu.Portal>
   </ContextMenu.Root>;

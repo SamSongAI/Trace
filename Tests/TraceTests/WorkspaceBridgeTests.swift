@@ -93,6 +93,30 @@ final class WorkspaceBridgeTests: XCTestCase {
         XCTAssertTrue(settings.libraryWorkspaceDrafts.values.contains("未保存源码"))
     }
 
+    func testSameMinuteRecordsShowLatestAppendFirstWithoutRewritingSource() throws {
+        let file = root.appendingPathComponent("排序.md")
+        let original = "# 排序\n\n## 2026-11-11 09:00\n\n先写入\n\n## 2026-11-11 09:00\n\n后写入\n"
+        try original.write(to: file, atomically: true, encoding: .utf8)
+        model.openDocument(file)
+        XCTAssertEqual(model.filteredRecords.map(\.text), ["后写入", "先写入"])
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), original)
+    }
+
+    func testFinderRevealValidatesTargetAndSupportsFilesAndFolders() throws {
+        var revealed: [URL] = []
+        let coordinator = WorkspaceCoordinator(settings: settings, model: model, onSettings: {},
+            pi: LibraryPiModel(storageDirectory: root.appendingPathComponent("finder-sessions")),
+            revealInFinder: { revealed.append($0) })
+        let file = root.appendingPathComponent("显示.md")
+        try "正文".write(to: file, atomically: true, encoding: .utf8)
+        XCTAssertEqual(coordinator.handle(type: "revealInFinder", payload: ["id": file.path])["ok"] as? Bool, true)
+        XCTAssertEqual(coordinator.handle(type: "revealInFinder", payload: ["id": root.path])["ok"] as? Bool, true)
+        XCTAssertEqual(revealed.map(\.path), [file.path, root.path])
+        XCTAssertEqual(coordinator.handle(type: "revealInFinder", payload: ["id": "/etc/passwd"])["ok"] as? Bool, false)
+        XCTAssertEqual(coordinator.handle(type: "revealInFinder", payload: ["id": root.appendingPathComponent("不存在.md").path])["ok"] as? Bool, false)
+        XCTAssertEqual(revealed.count, 2)
+    }
+
     private var sequence = 0
 
     private func request(type: String, payload: [String: Any] = [:]) -> [String: Any] {

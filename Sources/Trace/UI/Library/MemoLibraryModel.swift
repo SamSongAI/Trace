@@ -419,7 +419,7 @@ final class MemoLibraryModel: ObservableObject {
         else { kind = .thread(url.deletingPathExtension().lastPathComponent) }
         let projection = MarkdownMemoReader().projection(in: text, fileURL: url, kind: kind,
             fallbackDate: .distantPast, sectionTitles: Set(settings.sectionTitles + NoteSection.defaultTitles + NoteSection.legacyDefaultTitles))
-        documentRecords = projection.records.sorted { $0.date == $1.date ? $0.sourceOrder < $1.sourceOrder : $0.date > $1.date }
+        documentRecords = projection.records.sorted { $0.date == $1.date ? $0.sourceOrder > $1.sourceOrder : $0.date > $1.date }
         documentBody = projection.documentBody
     }
 
@@ -630,7 +630,7 @@ final class MemoLibraryModel: ObservableObject {
         isChangingLibrary = false
         var updatedRecords = records.filter { !$0.fileURL.isInside(plan.old) }
         for projection in projections.values { updatedRecords += projection }
-        records = updatedRecords.sorted { $0.date == $1.date ? $0.sourceOrder < $1.sourceOrder : $0.date > $1.date }
+        records = updatedRecords.sorted { $0.date == $1.date ? $0.sourceOrder > $1.sourceOrder : $0.date > $1.date }
         if let url = openedDocument { updateDocumentProjection(documentDiskSnapshot, at: url) }
         if let oldSelected, oldSelected.fileURL.isInside(plan.old) {
             let target = LibraryEntryManager.relocated(oldSelected.fileURL, from: plan.old, to: plan.new)

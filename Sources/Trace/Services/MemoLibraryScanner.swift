@@ -136,7 +136,7 @@ final class MemoLibraryScanner {
         cache = cache.filter { sources[$0.key] != nil }
         snapshot.records.sort {
             if $0.date != $1.date { return $0.date > $1.date }
-            if $0.fileURL == $1.fileURL { return $0.sourceOrder < $1.sourceOrder }
+            if $0.fileURL == $1.fileURL { return $0.sourceOrder > $1.sourceOrder }
             return $0.id < $1.id
         }
         return snapshot
