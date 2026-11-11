@@ -32,6 +32,29 @@ final class WorkspaceBridgeTests: XCTestCase {
         try FileManager.default.removeItem(at: root)
     }
 
+    func testAliasedLibraryFolderExpansionSurvivesSnapshotRoundTrip() throws {
+        let alias = root.appendingPathComponent("alias")
+        let real = root.appendingPathComponent("real")
+        try FileManager.default.createDirectory(at: real.appendingPathComponent("项目/子目录"), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: real)
+        settings.vaultPath = alias.path
+        let loaded = expectation(description: "alias catalog")
+        var fulfilled = false
+        let observation = model.$isLoading.sink { loading in
+            if !loading && !fulfilled && !self.model.folders.isEmpty { fulfilled = true; loaded.fulfill() }
+        }
+        model.reload()
+        wait(for: [loaded], timeout: 5)
+        observation.cancel()
+        let folders = try XCTUnwrap(bridge.snapshot()["folders"] as? [[String: Any]])
+        let id = try XCTUnwrap(folders.first?["id"] as? String)
+        XCTAssertEqual(id, real.appendingPathComponent("项目").path)
+        XCTAssertEqual(request(type: "setExpandedFolders", payload: ["ids": [id]])["ok"] as? Bool, true)
+        XCTAssertEqual(bridge.snapshot()["expandedFolders"] as? [String], [id])
+        XCTAssertEqual(request(type: "setExpandedFolders", payload: ["ids": []])["ok"] as? Bool, true)
+        XCTAssertEqual(bridge.snapshot()["expandedFolders"] as? [String], [])
+    }
+
     private var sequence = 0
 
     private func request(type: String, payload: [String: Any] = [:]) -> [String: Any] {

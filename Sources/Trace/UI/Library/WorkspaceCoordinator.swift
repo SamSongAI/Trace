@@ -293,7 +293,7 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
             "documentBody": model.openedDocument != nil ? model.documentBody : "",
             "folders": model.folders.map(folder), "documents": model.documents.map(fileEntry),
             "documentResults": model.documentResults.map(fileEntry), "loading": model.isLoading,
-            "expandedFolders": model.expandedFolders.map(\.path),
+            "expandedFolders": model.expandedFolders.map { $0.standardizedFileURL.resolvingSymlinksInPath().path },
             "sidebarVisible": defaults.object(forKey: "trace.librarySidebarVisible") as? Bool ?? true,
             "piVisible": defaults.bool(forKey: "trace.libraryPiVisible"), "theme": theme(),
             "pi": ["draft": pi.draft, "messages": pi.messages.map { ["id": $0.id.uuidString, "role": $0.role, "text": $0.text] },
@@ -304,7 +304,7 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
         ]
         if let error = model.saveError ?? model.warning { state["error"] = error }
         if let record = model.selectedRecord { state["selectedRecordID"] = record.id }
-        if let origin = model.folders.compactMap({ $0.containing(model.selectedRecord?.fileURL ?? URL(fileURLWithPath: "/")) }).first { state["originFolderID"] = origin.url.path }
+        if let origin = model.folders.compactMap({ $0.containing(model.selectedRecord?.fileURL ?? URL(fileURLWithPath: "/")) }).first { state["originFolderID"] = origin.url.standardizedFileURL.resolvingSymlinksInPath().path }
         if let url = model.openedDocument {
             let root = model.rootURL.standardizedFileURL.resolvingSymlinksInPath().path
             let path = url.standardizedFileURL.resolvingSymlinksInPath().path
@@ -331,9 +331,9 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
         var files = value.files
         let defaultFile = model.defaultDocumentURL(in: value.url)
         if model.openedDocument == defaultFile, !files.contains(defaultFile) { files.insert(defaultFile, at: 0) }
-        return ["id": value.url.path, "name": value.name, "children": value.children.map(folder), "files": files.map(fileEntry)]
+        return ["id": value.url.standardizedFileURL.resolvingSymlinksInPath().path, "name": value.name, "children": value.children.map(folder), "files": files.map(fileEntry)]
     }
-    private func fileEntry(_ value: URL) -> [String: Any] { ["id": value.path, "name": value.lastPathComponent] }
+    private func fileEntry(_ value: URL) -> [String: Any] { ["id": value.standardizedFileURL.resolvingSymlinksInPath().path, "name": value.lastPathComponent] }
     private func context(_ value: LibraryContext) -> [String: Any] {
         ["id": value.id.uuidString, "text": value.text, "fileID": value.fileURL.path, "fileName": value.fileURL.lastPathComponent, "sourceName": value.fileURL.lastPathComponent]
     }
