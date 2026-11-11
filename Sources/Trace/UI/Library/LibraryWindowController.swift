@@ -2,7 +2,7 @@ import AppKit
 import Combine
 import SwiftUI
 
-final class LibraryWindowController: NSWindowController, NSWindowDelegate {
+final class LibraryWindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate {
     private let model: MemoLibraryModel
     private var keyMonitor: Any?
     private var themeSubscription: AnyCancellable?
@@ -21,6 +21,11 @@ final class LibraryWindowController: NSWindowController, NSWindowDelegate {
         window.contentView = NSHostingView(rootView: MemoLibraryView(settings: settings, model: model, onQuickCapture: onQuickCapture, onSettings: onSettings))
         super.init(window: window)
         window.delegate = self
+        let toolbar = NSToolbar(identifier: "Trace.LibraryToolbar")
+        toolbar.delegate = self
+        toolbar.displayMode = .iconOnly
+        window.toolbarStyle = .unifiedCompact
+        window.toolbar = toolbar
         themeSubscription = settings.$appThemePreset.sink { [weak window] preset in
             window?.appearance = NSAppearance(named: preset == .dark ? .darkAqua : .aqua)
             window?.backgroundColor = NSColor(preset.theme.capture.chromeBackground)
@@ -59,4 +64,27 @@ final class LibraryWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowDidBecomeKey(_ notification: Notification) { model.reload() }
+
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        [.init("Trace.Sidebar"), .flexibleSpace, .init("Trace.Pi")]
+    }
+
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        toolbarAllowedItemIdentifiers(toolbar)
+    }
+
+    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        guard identifier.rawValue == "Trace.Sidebar" || identifier.rawValue == "Trace.Pi" else { return nil }
+        let isSidebar = identifier.rawValue == "Trace.Sidebar"
+        let item = NSToolbarItem(itemIdentifier: identifier)
+        item.label = isSidebar ? "显示或隐藏导航栏" : "显示或隐藏 Pi"
+        item.toolTip = item.label
+        item.image = NSImage(systemSymbolName: isSidebar ? "sidebar.left" : "sidebar.right", accessibilityDescription: item.label)
+        item.target = self
+        item.action = isSidebar ? #selector(toggleSidebar) : #selector(togglePi)
+        return item
+    }
+
+    @objc private func toggleSidebar() { NotificationCenter.default.post(name: .traceLibraryToggleSidebar, object: nil) }
+    @objc private func togglePi() { NotificationCenter.default.post(name: .traceLibraryTogglePi, object: nil) }
 }

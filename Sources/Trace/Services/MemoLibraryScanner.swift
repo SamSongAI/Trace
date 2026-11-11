@@ -9,9 +9,11 @@ struct MemoLibraryConfiguration: Equatable {
     let dateFormat: String
     let threads: [ThreadSource]
     let sectionTitles: Set<String>
+    let rootDirectory: URL?
 
     init(settings: AppSettings) {
         let root = URL(fileURLWithPath: settings.vaultPath, isDirectory: true)
+        rootDirectory = root
         let folder = settings.dailyFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
         dailyDirectory = root.appendingPathComponent(folder.isEmpty ? "Daily" : folder, isDirectory: true)
         dateFormat = settings.dailyFileDateFormat
@@ -29,6 +31,7 @@ struct MemoLibraryConfiguration: Equatable {
         self.dateFormat = dateFormat
         self.threads = threads
         self.sectionTitles = sectionTitles
+        rootDirectory = nil
     }
 }
 
@@ -36,6 +39,9 @@ struct MemoLibrarySnapshot {
     var records: [MemoRecord] = []
     var fileCount = 0
     var warnings: [String] = []
+    var folders: [LibraryFolder] = []
+    var documents: [URL] = []
+    var documentSearchIndex: [URL: String] = [:]
 
     var tagCounts: [String: Int] {
         var counts: [String: Int] = [:]
@@ -58,6 +64,7 @@ final class MemoLibraryScanner {
         let size: Int
         let kind: MemoFileKind
         let records: [MemoRecord]
+        let markdown: String
     }
     private var cache: [URL: CachedFile] = [:]
     private var previousConfiguration: MemoLibraryConfiguration?
@@ -89,6 +96,19 @@ final class MemoLibraryScanner {
         for thread in configuration.threads where fileManager.fileExists(atPath: thread.url.path) {
             sources[thread.url.standardizedFileURL.resolvingSymlinksInPath()] = .thread(thread.name)
         }
+        var documentSources = Set<URL>()
+        if let root = configuration.rootDirectory {
+            let catalog = LibraryWorkspace.folders(at: root, excluding: configuration.dailyDirectory)
+            snapshot.folders = catalog.folders
+            snapshot.documents = catalog.files
+            func add(_ folder: LibraryFolder) {
+                for file in folder.files { documentSources.insert(file.standardizedFileURL.resolvingSymlinksInPath()) }
+                folder.children.forEach(add)
+            }
+            catalog.folders.forEach(add)
+            catalog.files.forEach { documentSources.insert($0.standardizedFileURL.resolvingSymlinksInPath()) }
+            for url in documentSources where sources[url] == nil { sources[url] = .thread(url.deletingPathExtension().lastPathComponent) }
+        }
         for (url, kind) in sources {
             do {
                 let attributes = try fileManager.attributesOfItem(atPath: url.path)
@@ -96,11 +116,21 @@ final class MemoLibraryScanner {
                 let size = (attributes[.size] as? NSNumber)?.intValue ?? 0
                 if let cached = cache[url], cached.modified == modified, cached.size == size, cached.kind == kind {
                     snapshot.records += cached.records
+                    if documentSources.contains(url) { snapshot.documentSearchIndex[url] = MemoRecord.normalized(url.lastPathComponent + "\n" + cached.markdown) }
                 } else {
                     let markdown = try String(contentsOf: url, encoding: .utf8)
+                    if documentSources.contains(url) { snapshot.documentSearchIndex[url] = MemoRecord.normalized(url.lastPathComponent + "\n" + markdown) }
+                    // Ordinary documents remain documents, not synthetic captures.
+                    if documentSources.contains(url),
+                       !configuration.threads.contains(where: { $0.url.standardizedFileURL.resolvingSymlinksInPath() == url }),
+                       markdown.range(of: #"(?m)^## \d{4}-\d{2}-\d{2} \d{2}:\d{2}\s*$"#, options: .regularExpression) == nil {
+                        cache[url] = CachedFile(modified: modified, size: size, kind: kind, records: [], markdown: markdown)
+                        snapshot.fileCount += 1
+                        continue
+                    }
                     let date = fallbackDate(for: url, configuration: configuration) ?? modified
                     let records = MarkdownMemoReader().records(in: markdown, fileURL: url, kind: kind, fallbackDate: date, sectionTitles: configuration.sectionTitles)
-                    cache[url] = CachedFile(modified: modified, size: size, kind: kind, records: records)
+                    cache[url] = CachedFile(modified: modified, size: size, kind: kind, records: records, markdown: markdown)
                     snapshot.records += records
                 }
                 snapshot.fileCount += 1

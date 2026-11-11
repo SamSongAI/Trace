@@ -23,6 +23,7 @@ struct MarkdownMemoReader {
 
         func emit() {
             var body = trim(block)
+            let sourceBlock = body.joined(separator: "\n")
             block = []
             guard !body.isEmpty else { return }
             if let first = body.first, let last = body.last,
@@ -45,7 +46,8 @@ struct MarkdownMemoReader {
             let occurrence = occurrences[key, default: 0]
             occurrences[key] = occurrence + 1
             result.append(MemoRecord(text: text, date: date, fileURL: fileURL,
-                                     sourceName: fileURL.lastPathComponent, tags: tags, occurrence: occurrence, sourceOrder: result.count))
+                                     sourceName: fileURL.lastPathComponent, tags: tags, occurrence: occurrence, sourceOrder: result.count,
+                                     sourceBlock: sourceBlock, sourceSnapshot: markdown))
         }
 
         for (index, line) in lines.enumerated() {

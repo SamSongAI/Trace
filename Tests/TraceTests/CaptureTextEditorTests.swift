@@ -4,6 +4,19 @@ import XCTest
 @testable import Trace
 
 final class CaptureTextEditorTests: XCTestCase {
+    func testReusedCoordinatorWritesToTheCurrentBinding() {
+        var original = "新建草稿"
+        var edited = "记录内容"
+        let first = Binding<String>(get: { original }, set: { original = $0 })
+        let second = Binding<String>(get: { edited }, set: { edited = $0 })
+        let coordinator = CaptureTextEditor.Coordinator(text: first, isFocused: .constant(false), onPasteImages: nil)
+        coordinator.updateBindings(text: second, isFocused: .constant(false), onPasteImages: nil)
+        let view = NSTextView()
+        view.string = "修改后的记录"
+        coordinator.textDidChange(Notification(name: NSText.didChangeNotification, object: view))
+        XCTAssertEqual(original, "新建草稿")
+        XCTAssertEqual(edited, "修改后的记录")
+    }
     func testTagInsertionIsNotDeferredForAnEmptyMarkedRange() {
         let textView = MarkedTextView()
         textView.simulatedMarkedRange = NSRange(location: 0, length: 0)

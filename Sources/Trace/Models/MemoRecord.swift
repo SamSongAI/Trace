@@ -10,13 +10,17 @@ struct MemoRecord: Identifiable, Equatable {
     let tags: [String]
     let searchText: String
     let sourceOrder: Int
+    let sourceBlock: String?
+    let sourceSnapshot: String?
 
-    init(text: String, date: Date, fileURL: URL, sourceName: String, tags: [String], occurrence: Int = 0, sourceOrder: Int = 0) {
+    init(text: String, date: Date, fileURL: URL, sourceName: String, tags: [String], occurrence: Int = 0, sourceOrder: Int = 0, sourceBlock: String? = nil, sourceSnapshot: String? = nil) {
         self.text = text
         self.date = date
         self.fileURL = fileURL
         self.sourceName = sourceName
         self.sourceOrder = sourceOrder
+        self.sourceBlock = sourceBlock
+        self.sourceSnapshot = sourceSnapshot
         self.tags = Array(Set(tags)).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         let fingerprint = "\(date.timeIntervalSince1970)\n\(self.tags.joined(separator: "\n"))\n\(text)"
         let digest = SHA256.hash(data: Data(fingerprint.utf8)).map { String(format: "%02x", $0) }.joined()
@@ -28,6 +32,8 @@ struct MemoRecord: Identifiable, Equatable {
         switch filter {
         case .all: break
         case .untagged: if !tags.isEmpty { return false }
+        case .inbox(let directory), .project(let directory):
+            if !fileURL.isInside(directory) { return false }
         case .tag(let tag):
             if !tags.contains(where: { $0 == tag || $0.hasPrefix(tag + "/") }) { return false }
         }
@@ -43,12 +49,16 @@ enum MemoFilter: Hashable {
     case all
     case untagged
     case tag(String)
+    case inbox(URL)
+    case project(URL)
 
     var title: String {
         switch self {
         case .all: return "全部记录"
         case .untagged: return "无标签"
         case .tag(let tag): return tag.replacingOccurrences(of: "/", with: " / ")
+        case .inbox: return "随手记"
+        case .project(let directory): return directory.lastPathComponent
         }
     }
 

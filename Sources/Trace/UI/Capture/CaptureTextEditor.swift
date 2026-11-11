@@ -17,9 +17,10 @@ struct CaptureTextEditor: NSViewRepresentable {
     let placeholder: String
     let theme: Theme
     let onPasteImages: (([NSImage]) -> [String])?
+    var onSelectionChange: ((String) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(text: $text, isFocused: $isFocused, onPasteImages: onPasteImages)
+        Coordinator(text: $text, isFocused: $isFocused, onPasteImages: onPasteImages, onSelectionChange: onSelectionChange)
     }
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -67,6 +68,9 @@ struct CaptureTextEditor: NSViewRepresentable {
 
     func updateNSView(_ nsView: NSScrollView, context: Context) {
         guard let textView = nsView.documentView as? PlaceholderTextView else { return }
+        context.coordinator.updateBindings(text: $text, isFocused: $isFocused, onPasteImages: onPasteImages)
+        context.coordinator.onSelectionChange = onSelectionChange
+        context.coordinator.focusRequested = isFocused
         textView.isEditable = isEnabled
 
         context.coordinator.syncTextViewIfNeeded(textView, with: text)
@@ -84,8 +88,8 @@ struct CaptureTextEditor: NSViewRepresentable {
         if isFocused,
            nsView.window?.firstResponder !== textView,
            !textView.isComposingMarkedText {
-            DispatchQueue.main.async { [weak textView] in
-                guard let textView else { return }
+            DispatchQueue.main.async { [weak textView, weak coordinator = context.coordinator] in
+                guard let textView, coordinator?.focusRequested == true else { return }
                 guard !textView.isComposingMarkedText else { return }
                 textView.window?.makeFirstResponder(textView)
             }
@@ -102,17 +106,27 @@ struct CaptureTextEditor: NSViewRepresentable {
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
-        private let text: Binding<String>
-        private let isFocused: Binding<Bool>
-        private let onPasteImages: (([NSImage]) -> [String])?
+        private var text: Binding<String>
+        private var isFocused: Binding<Bool>
+        private var onPasteImages: (([NSImage]) -> [String])?
         private var isApplyingExternalText = false
         private var pendingExternalText: String?
+        var onSelectionChange: ((String) -> Void)?
+        var focusRequested = false
 
         init(
             text: Binding<String>,
             isFocused: Binding<Bool>,
-            onPasteImages: (([NSImage]) -> [String])?
+            onPasteImages: (([NSImage]) -> [String])?,
+            onSelectionChange: ((String) -> Void)? = nil
         ) {
+            self.text = text
+            self.isFocused = isFocused
+            self.onPasteImages = onPasteImages
+            self.onSelectionChange = onSelectionChange
+        }
+
+        func updateBindings(text: Binding<String>, isFocused: Binding<Bool>, onPasteImages: (([NSImage]) -> [String])?) {
             self.text = text
             self.isFocused = isFocused
             self.onPasteImages = onPasteImages
@@ -149,6 +163,14 @@ struct CaptureTextEditor: NSViewRepresentable {
 
         func textDidBeginEditing(_ notification: Notification) {
             isFocused.wrappedValue = true
+        }
+
+        func textViewDidChangeSelection(_ notification: Notification) {
+            guard let view = notification.object as? NSTextView, view.window?.firstResponder === view else { return }
+            let range = view.selectedRange()
+            let value = range.location != NSNotFound && NSMaxRange(range) <= (view.string as NSString).length
+                ? (view.string as NSString).substring(with: range) : ""
+            DispatchQueue.main.async { [weak self] in self?.onSelectionChange?(value) }
         }
 
         func textDidEndEditing(_ notification: Notification) {
@@ -243,6 +265,9 @@ private final class PlaceholderTextView: NSTextView {
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         if modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "v" {
+            // AppKit asks every visible view about key equivalents. Only the
+            // active editor may consume paste when the workspace has several.
+            guard window?.firstResponder === self else { return false }
             paste(nil)
             return true
         }

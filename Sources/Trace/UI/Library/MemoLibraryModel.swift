@@ -13,15 +13,47 @@ final class MemoLibraryModel: ObservableObject {
     @Published private(set) var isLoading = false
     @Published private(set) var hasLoaded = false
     @Published private(set) var warning: String?
+    @Published private(set) var folders: [LibraryFolder] = []
+    @Published private(set) var documents: [URL] = []
+    @Published private(set) var documentResults: [URL] = []
+    private var documentSearchIndex: [URL: String] = [:]
+    @Published var expandedFolders: Set<URL> = []
+    @Published private(set) var selectedRecord: MemoRecord?
+    @Published private(set) var openedDocument: URL?
+    @Published var documentText = "" {
+        didSet {
+            if let url = openedDocument {
+                var drafts = settings.libraryWorkspaceDrafts
+                drafts[url.path] = documentText == documentSnapshot ? nil : documentText
+                settings.libraryWorkspaceDrafts = drafts
+            }
+        }
+    }
+    private var documentSnapshot = ""
+    private var draftRoot: String
+    private var isChangingLibrary = false
     @Published var query = "" { didSet { updateFilter() } }
     @Published var selection: MemoFilter = .all {
         didSet {
+            guard !isChangingLibrary else { return }
+            if draftKey(oldValue) != draftKey(selection) {
+                var drafts = settings.libraryWorkspaceDrafts
+                drafts[draftKey(oldValue)] = draft
+                settings.libraryWorkspaceDrafts = drafts
+                draft = drafts[draftKey(selection)] ?? ""
+                draftTag = selection.tag
+            }
             updateFilter()
             if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { draftTag = selection.tag }
         }
     }
     @Published var draft: String {
-        didSet { settings.libraryDraftText = draft }
+        didSet {
+            settings.libraryDraftText = draft
+            var drafts = settings.libraryWorkspaceDrafts
+            drafts[draftKey(selection)] = draft
+            settings.libraryWorkspaceDrafts = drafts
+        }
     }
     @Published var draftTag: String? {
         didSet { settings.libraryDraftTag = draftTag }
@@ -41,7 +73,9 @@ final class MemoLibraryModel: ObservableObject {
 
     init(settings: AppSettings) {
         self.settings = settings
-        draft = settings.libraryDraftText
+        draftRoot = settings.vaultPath
+        let inboxKey = settings.vaultPath + "|inbox"
+        draft = settings.libraryWorkspaceDrafts[inboxKey] ?? settings.libraryDraftText
         draftTag = settings.libraryDraftTag
         settings.$vaultPath.combineLatest(settings.$dailyFolderName, settings.$dailyFileDateFormat, settings.$threadConfigs)
             .dropFirst()
@@ -70,9 +104,11 @@ final class MemoLibraryModel: ObservableObject {
     }
 
     func reload() {
+        if draftRoot != settings.vaultPath { resetLibrary() }
         if isLoading { needsReload = true; return }
         guard settings.hasValidVaultPath else {
             records = []; filteredRecords = []; tagCounts = [:]; tagTree = []; untaggedCount = 0; fileCount = 0
+            folders = []; documents = []; selectedRecord = nil; documentResults = []; documentSearchIndex = [:]
             hasLoaded = true
             return
         }
@@ -85,6 +121,9 @@ final class MemoLibraryModel: ObservableObject {
                 guard let self else { return }
                 self.isLoading = false
                 if configuration == MemoLibraryConfiguration(settings: self.settings), self.settings.hasValidVaultPath {
+                    if self.folders != snapshot.folders { self.folders = snapshot.folders }
+                    if self.documents != snapshot.documents { self.documents = snapshot.documents }
+                    self.documentSearchIndex = snapshot.documentSearchIndex
                     if self.records != snapshot.records {
                         self.records = snapshot.records
                         self.tagCounts = snapshot.tagCounts
@@ -96,6 +135,7 @@ final class MemoLibraryModel: ObservableObject {
                     let warning = snapshot.warnings.isEmpty ? nil : snapshot.warnings.joined(separator: "；")
                     if self.warning != warning { self.warning = warning }
                     if !self.hasLoaded { self.hasLoaded = true }
+                    self.updateFilter()
                 }
                 if self.needsReload {
                     self.needsReload = false
@@ -123,14 +163,27 @@ final class MemoLibraryModel: ObservableObject {
             if let tag = draftTag, matchingSection == nil, !MemoTags.extract(from: text).contains(tag) {
                 content += "\n\n#\(tag)"
             }
-            // Main-window capture always uses daily Markdown; never change the quick-capture mode.
-            let writer = DailyNoteWriter(settings: LibraryWriteSettings(settings: settings))
-            let destination = try writer.dailyNoteFileURL(for: now)
-            try writer.save(text: content, to: section, now: now)
+            // Route by the library selection without changing the quick-capture mode.
+            let destination: URL
+            if case .project(let directory) = selection {
+                guard directory.isInside(rootURL), FileManager.default.fileExists(atPath: directory.path) else { throw LibraryEditError.unsupported }
+                let thread = ThreadConfig(name: directory.lastPathComponent, targetFile: directory.appendingPathComponent("记录.md").path)
+                let writer = ThreadWriter(settings: settings)
+                destination = try writer.threadFileURL(for: thread)
+                try writer.save(text: content, to: thread, now: now)
+            } else {
+                let writer = DailyNoteWriter(settings: LibraryWriteSettings(settings: settings))
+                destination = try writer.dailyNoteFileURL(for: now)
+                try writer.save(text: content, to: section, now: now)
+            }
             lastSavedURL = destination
             let savedTag = draftTag
             draft = ""
-            selection = savedTag.map(MemoFilter.tag) ?? .all
+            switch selection {
+            case .project, .inbox: break
+            default:
+                selection = savedTag.map(MemoFilter.tag) ?? .all
+            }
             draftTag = selection.tag
             saveError = nil
             saveMessage = "已保存到 \(destination.lastPathComponent)"
@@ -143,7 +196,16 @@ final class MemoLibraryModel: ObservableObject {
     }
 
     func pasteImages(_ images: [NSImage]) -> [String] {
-        let writer = ClipboardImageWriter(settings: settings)
+        let directory: URL
+        if let document = openedDocument { directory = document.deletingLastPathComponent() }
+        else if case .project(let project) = selection { directory = project }
+        else { directory = inboxURL }
+        return pasteImages(images, relativeTo: directory)
+    }
+
+    func pasteImages(_ images: [NSImage], relativeTo directory: URL) -> [String] {
+        let writer = ClipboardImageWriter(settings: LibraryImageSettings(vaultPath: directory.path,
+            imageAssetsFolderName: settings.imageAssetsFolderName, hasValidVaultPath: settings.hasValidVaultPath))
         var results: [String] = []
         for image in images {
             do { results.append(try writer.saveFromPasteboardImage(image)) }
@@ -166,8 +228,125 @@ final class MemoLibraryModel: ObservableObject {
     }
 
     private func updateFilter() {
-        filteredRecords = records.filter { $0.matches(query: query, filter: selection) }
+        // Search is global to the current library, independent of the browsed project.
+        let matches = records.filter { $0.matches(query: query, filter: query.isEmpty ? selection : .all) }
+        if filteredRecords != matches { filteredRecords = matches }
+        let terms = MemoRecord.normalized(query).split(whereSeparator: \.isWhitespace)
+        let documents = terms.isEmpty ? [] : documentSearchIndex.filter { entry in terms.allSatisfy { entry.value.contains($0) } }.keys.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+        if documentResults != documents { documentResults = documents }
     }
+
+    var rootURL: URL { URL(fileURLWithPath: settings.vaultPath, isDirectory: true) }
+    var inboxURL: URL { MemoLibraryConfiguration(settings: settings).dailyDirectory }
+    var workspaceName: String { rootURL.lastPathComponent.isEmpty ? "我的笔记库" : rootURL.lastPathComponent }
+    var hasDocumentChanges: Bool { openedDocument != nil && documentText != documentSnapshot }
+    var workingDirectory: URL {
+        if let openedDocument { return openedDocument.deletingLastPathComponent() }
+        if case .project(let directory) = selection { return directory }
+        return rootURL
+    }
+
+    private func draftKey(_ filter: MemoFilter) -> String {
+        if case .project(let url) = filter { return draftRoot + "|" + url.path }
+        return draftRoot + "|inbox"
+    }
+
+    private func resetLibrary() {
+        var drafts = settings.libraryWorkspaceDrafts
+        drafts[draftKey(selection)] = draft
+        settings.libraryWorkspaceDrafts = drafts
+        isChangingLibrary = true
+        draftRoot = settings.vaultPath
+        selection = .all
+        draft = drafts[draftKey(.all)] ?? ""
+        draftTag = nil
+        openedDocument = nil; selectedRecord = nil; expandedFolders = []
+        folders = []; documents = []; records = []; filteredRecords = []; documentResults = []; documentSearchIndex = [:]
+        tagCounts = [:]; tagTree = []; untaggedCount = 0; fileCount = 0; warning = nil
+        query = ""; hasLoaded = false
+        isChangingLibrary = false
+    }
+
+    func navigate(to filter: MemoFilter) {
+        openedDocument = nil
+        selectedRecord = nil
+        query = ""
+        selection = filter
+        saveError = nil
+    }
+
+    func selectRecord(_ record: MemoRecord) {
+        selectedRecord = record
+        func reveal(_ folder: LibraryFolder) {
+            guard record.fileURL.isInside(folder.url) else { return }
+            expandedFolders.insert(folder.url)
+            folder.children.forEach(reveal)
+        }
+        folders.forEach(reveal)
+    }
+
+    func isRecordOrigin(_ folder: LibraryFolder) -> Bool {
+        guard let selectedRecord else { return false }
+        return folders.compactMap { $0.containing(selectedRecord.fileURL) }.first?.url == folder.url
+    }
+
+    func openDocument(_ url: URL) {
+        do {
+            let text = try String(contentsOf: url, encoding: .utf8)
+            selectedRecord = nil
+            openedDocument = url
+            documentSnapshot = text
+            documentText = settings.libraryWorkspaceDrafts[url.path] ?? text
+            query = ""
+            saveError = nil
+        } catch { saveError = "打开失败：\(error.localizedDescription)" }
+    }
+
+    @discardableResult
+    func saveOpenDocument() -> Bool {
+        guard let url = openedDocument else { return false }
+        do {
+            try LibraryFileEditor.saveDocument(documentText, at: url, expected: documentSnapshot)
+            documentSnapshot = documentText
+            var drafts = settings.libraryWorkspaceDrafts
+            drafts.removeValue(forKey: url.path)
+            settings.libraryWorkspaceDrafts = drafts
+            saveError = nil
+            NotificationCenter.default.post(name: .traceNotesChanged, object: nil)
+            return true
+        } catch { saveError = error.localizedDescription; return false }
+    }
+
+    @discardableResult
+    func edit(_ record: MemoRecord, text: String) -> Bool {
+        do {
+            try LibraryFileEditor.replace(record, with: text)
+            saveError = nil
+            selectedRecord = nil
+            NotificationCenter.default.post(name: .traceNotesChanged, object: nil)
+            return true
+        } catch { saveError = error.localizedDescription; return false }
+    }
+
+    func createProject(name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name != ".", name != "..", !name.hasPrefix("."), !name.contains("/"), !name.contains(":"), !name.contains("\\"), settings.hasValidVaultPath else { return }
+        let url = rootURL.appendingPathComponent(name, isDirectory: true)
+        do {
+            guard !FileManager.default.fileExists(atPath: url.path) else { throw CocoaError(.fileWriteFileExists) }
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+            expandedFolders.insert(url)
+            navigate(to: .project(url))
+            reload()
+        } catch { saveError = "创建项目失败：\(error.localizedDescription)" }
+    }
+}
+
+private struct LibraryImageSettings: ClipboardImageWritingSettingsProviding {
+    let vaultPath: String
+    let dailyFolderName = ""
+    let imageAssetsFolderName: String
+    let hasValidVaultPath: Bool
 }
 
 private struct LibraryWriteSettings: DailyNoteSettingsProviding {

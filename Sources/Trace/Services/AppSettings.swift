@@ -514,6 +514,11 @@ final class AppSettings: ObservableObject {
         set { defaults.set(newValue, forKey: SettingKeys.libraryDraftTag) }
     }
 
+    var libraryWorkspaceDrafts: [String: String] {
+        get { defaults.dictionary(forKey: "trace.libraryWorkspaceDrafts") as? [String: String] ?? [:] }
+        set { defaults.set(newValue, forKey: "trace.libraryWorkspaceDrafts") }
+    }
+
     init(
         defaults: UserDefaults = .standard,
         legacyDefaults: UserDefaults? = nil,
