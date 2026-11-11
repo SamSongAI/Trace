@@ -4,11 +4,14 @@ import SwiftUI
 
 final class LibraryWindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate {
     private let model: MemoLibraryModel
-    private var keyMonitor: Any?
+    private let coordinator: WorkspaceCoordinator
+    private let workspace: WorkspaceWebHost
     private var themeSubscription: AnyCancellable?
 
     init(settings: AppSettings, model: MemoLibraryModel, onSettings: @escaping () -> Void) {
         self.model = model
+        coordinator = WorkspaceCoordinator(settings: settings, model: model, onSettings: onSettings)
+        workspace = WorkspaceWebHost(coordinator: coordinator)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1080, height: 790),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = "Trace"
@@ -18,7 +21,7 @@ final class LibraryWindowController: NSWindowController, NSWindowDelegate, NSToo
         window.contentMinSize = NSSize(width: 860, height: 580)
         window.center()
         window.setFrameAutosaveName("Trace.LibraryWindow")
-        window.contentView = NSHostingView(rootView: MemoLibraryView(settings: settings, model: model, onSettings: onSettings))
+        window.contentView = workspace
         super.init(window: window)
         window.delegate = self
         let toolbar = NSToolbar(identifier: "Trace.LibraryToolbar")
@@ -30,24 +33,12 @@ final class LibraryWindowController: NSWindowController, NSWindowDelegate, NSToo
             window?.appearance = NSAppearance(named: preset == .dark ? .darkAqua : .aqua)
             window?.backgroundColor = NSColor(preset.theme.capture.chromeBackground)
         }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, let window = self.window, NSApp.keyWindow === window else { return event }
-            let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
-            if modifiers == .command, ["k", "f"].contains(event.charactersIgnoringModifiers?.lowercased() ?? "") {
-                NotificationCenter.default.post(name: .traceLibraryFocusSearch, object: nil)
-                return nil
-            }
-            if modifiers == .command, event.keyCode == 36 {
-                NotificationCenter.default.post(name: .traceLibrarySubmit, object: nil)
-                return nil
-            }
-            return event
-        }
+
     }
 
     required init?(coder: NSCoder) { nil }
 
-    deinit { if let keyMonitor { NSEvent.removeMonitor(keyMonitor) } }
+    deinit { workspace.invalidate() }
 
     func present() {
         NSApp.setActivationPolicy(.regular)
@@ -85,6 +76,6 @@ final class LibraryWindowController: NSWindowController, NSWindowDelegate, NSToo
         return item
     }
 
-    @objc private func toggleSidebar() { NotificationCenter.default.post(name: .traceLibraryToggleSidebar, object: nil) }
-    @objc private func togglePi() { NotificationCenter.default.post(name: .traceLibraryTogglePi, object: nil) }
+    @objc private func toggleSidebar() { coordinator.command("toggleSidebar") }
+    @objc private func togglePi() { coordinator.command("togglePi") }
 }

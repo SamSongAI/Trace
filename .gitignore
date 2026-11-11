@@ -1,6 +1,9 @@
 # === Build artifacts ===
 .build/
 dist/
+node_modules/
+Sources/Trace/Resources/WorkspaceWeb/*
+!Sources/Trace/Resources/WorkspaceWeb/README.txt
 
 # === Python cache ===
 **/__pycache__/

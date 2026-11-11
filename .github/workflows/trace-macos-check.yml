@@ -1,0 +1,34 @@
+name: Trace macOS checks
+
+on:
+  push:
+    paths:
+      - 'Sources/**'
+      - 'Tests/**'
+      - 'WorkspaceWeb/**'
+      - 'Package.*'
+      - 'scripts/**'
+      - '.github/workflows/trace-macos-check.yml'
+  pull_request:
+    paths:
+      - 'Sources/**'
+      - 'Tests/**'
+      - 'WorkspaceWeb/**'
+      - 'Package.*'
+      - 'scripts/**'
+      - '.github/workflows/trace-macos-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: WorkspaceWeb/package-lock.json
+      - run: ./scripts/trace.sh check

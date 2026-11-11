@@ -41,15 +41,15 @@ Any App  ──hotkey──▶  Trace Panel  ──⌘Enter──▶  Local .md 
 
 - **Global hotkey** — Summon the capture panel from any app, fully customizable
 - **Main window (macOS)** — Collapsible project folders, timestamped record cards, inline record editing, and Markdown documents. Selecting a record reveals its project without changing the current feed
-- **Tags and search (macOS)** — Nested tag filters and library-wide record/document search. Press `⌘K` to search
+- **Tags and search (macOS)** — Keep inline tags in your notes and search records and documents across the library. Press `⌘K` to search
 - **Project capture** — All records aggregates captures across the library. Inbox capture writes daily Markdown; project capture writes `记录.md` inside that folder. Drafts remain separate per project
 - **Daily / Topic modes** — Quick capture retains its daily or configured thread destination; switch with `⇧Tab`. The main window does not change that mode
-- **Pi sidebar (macOS)** — Add selected text as explicit context, inspect or remove excerpts, resume conversations, stop generation, and save results. Requires an installed and configured local `pi`; file tools are read-only and results are saved through explicit UI actions. Requests use Pi's configured model service
+- **Pi sidebar (macOS)** — Add selected text as explicit context, inspect sources, remove excerpts, continue a conversation, and stop generation. Requires an installed and configured local `pi`; file tools are read-only. Requests use Pi's configured model service
 - **Custom categories** — Configurable buttons (e.g. "Ideas", "Tasks", "Links") that map to headings in your daily file
 - **Thread management** — Preconfigure thread targets for ongoing topics, projects, or problem tracks
 - **Shared local files** — The feed reads the daily folder and configured topic files, recognizes existing categories and entry styles, and refreshes after external edits
 - **Pin mode** — Panel stays open after save for rapid-fire capture
-- **Native macOS** — SwiftUI + AppKit. Not Electron, not a web wrapper
+- **Native capture + React workspace** — SwiftUI/AppKit handles menu-bar capture and system integration; the main window uses the system WKWebView with bundled React, Base UI and CodeMirror assets. No Electron or local server is required
 - **Local reading and search** — Capture, browsing, and search work offline. The AI assistant is optional
 
 ## 3. Use with Obsidian
@@ -141,7 +141,9 @@ Run migration tests with `python3 -m unittest discover -s scripts/tests -v`.
 
 ### Build from source (macOS)
 
-Requires full Xcode 16 or newer with its Swift 6 toolchain and SwiftUI macro plugins. Command Line Tools alone cannot build the component library. Run `./scripts/trace.sh check` to build and test, or `./scripts/trace.sh install` to build and install. The first build needs network access for Swift Package Manager dependencies.
+Requires full Xcode 16 or newer with its Swift 6 toolchain and SwiftUI macro plugins, plus Node.js 22 and npm. Command Line Tools alone cannot build the component library. Run `./scripts/trace.sh check` for the workspace build/tests and Swift build/tests, `./scripts/trace.sh build-app` for `dist/Trace.app`, or `./scripts/trace.sh install` to build and install. The first build needs network access for Swift and npm dependencies.
+
+The React/TypeScript workspace lives in `WorkspaceWeb/`. Run `./scripts/trace.sh build-web` before a direct `swift build`; production assets are copied into the Swift resource bundle. The packaged application runs offline without Node, a CDN or a development server. Swift continues to own Markdown writes, persisted drafts and Pi sessions. Workspace third-party notices are included in the packaged assets.
 
 Settings sections, buttons and toggles use [Luminare](https://github.com/MrKai77/Luminare), adapted to `TraceTheme` through `TraceSettingsComponents`. The dependency is pinned to commit `7958d31`; `Package.resolved` locks the dependency graph. Third-party licenses ship in the app resources; see `Sources/Trace/Resources/ThirdPartyNotices.txt`.
 

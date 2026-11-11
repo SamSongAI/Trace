@@ -87,6 +87,8 @@ copy_swiftpm_resource_bundles() {
 build_app_bundle() {
   require_command swift
 
+  "${ROOT_DIR}/scripts/build-workspace.sh"
+
   log "Building release executable..."
   (cd "${ROOT_DIR}" && swift build -c release)
 
@@ -313,12 +315,15 @@ Usage:
   ./scripts/trace.sh launch-app    Launch installed app (or local dist app)
   ./scripts/trace.sh install       Build + install
   ./scripts/trace.sh reinstall     Build + install + launch
-  ./scripts/trace.sh check         swift build + swift test
+  ./scripts/trace.sh build-web     Build and bundle the React workspace
+  ./scripts/trace.sh check         Web tests + Swift build and tests
 EOF
 }
 
 check_project() {
   require_command swift
+  "${ROOT_DIR}/scripts/build-workspace.sh"
+  (cd "${ROOT_DIR}/WorkspaceWeb" && npm test)
   (cd "${ROOT_DIR}" && swift build && swift test)
   log "Build/test check passed."
 }
@@ -326,6 +331,9 @@ check_project() {
 COMMAND="${1:-install}"
 
 case "${COMMAND}" in
+  build-web)
+    "${ROOT_DIR}/scripts/build-workspace.sh"
+    ;;
   build-app)
     build_app_bundle
     ;;

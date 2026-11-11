@@ -45,15 +45,15 @@
 
 - **全局快捷键** — 从任何应用唤起捕获面板，快捷键可自定义
 - **主窗口（macOS）** — 可收起的项目目录、轻卡片记录流与 Markdown 编辑；卡片只显示时间和正文，选中记录会定位左侧所属项目
-- **标签与搜索（macOS）** — 正文输入 `#标签`，支持嵌套标签筛选；左上 `⌘K` 搜索当前笔记库的记录与文档
+- **标签与搜索（macOS）** — 正文可保留 `#标签`；左上 `⌘K` 搜索当前笔记库的记录与文档
 - **项目与随手记** — 全部记录聚合每日笔记及项目记录；全部记录与随手记入口写入每日文件，项目内捕获写入该目录的 `记录.md`；草稿按项目独立保留
 - **日记 / 主题模式** — 快捷面板仍按原设置写入日记或线程，`⇧Tab` 切换；主窗口不改变快捷面板的模式
-- **Pi 侧栏（macOS）** — 选中文本后加入待发送上下文，支持展开引用、移除、对话历史、停止生成和结果存为文档。使用本机已安装并配置的 `pi`；当前启用只读文件工具，文件写入通过界面明确采纳
+- **Pi 侧栏（macOS）** — 选中文本后加入待发送上下文，支持查看出处、移除选段、持续对话和停止生成。使用本机已安装并配置的 `pi`；当前启用只读文件工具
 - **自定义分类** — 日记模式下可配置分类按钮（如"想法""待办""灵感"），对应日记中的标题
 - **线程管理** — 可为不同话题预设线程及目标文件，适合连续追踪项目、问题或长期主题
 - **共享本地文件** — 主窗口读取每日笔记文件夹和已配置的主题文件，兼容历史分类与三种记录样式；外部编辑后自动刷新
 - **Pin 模式** — 保存后面板不关闭，适合连续记录
-- **原生 macOS** — SwiftUI + AppKit 构建，不是 Electron，不是 Web 套壳
+- **原生快捷捕获 + React 工作台** — SwiftUI/AppKit 负责菜单栏和快捷捕获；主窗口通过系统 WKWebView 运行打包的 React、Base UI 与 CodeMirror 界面，不依赖 Electron 或本地服务器
 - **本地读写与检索** — 捕获、浏览和搜索无需网络；AI 助手为可选功能
 
 主窗口支持 `⌘Enter` 保存当前聚焦的编辑区。右键记录可编辑、复制或查看原文；外部修改冲突时保留草稿，不覆盖源文件。左、右侧栏分别由窗口顶部按钮控制。普通 Markdown 文档不会强行拆成记录，原有文件不搬迁。Pi 请求会把显式选段以及它按任务读取的材料交给本机 Pi 所配置的模型服务；纯记录功能无需网络。
@@ -147,7 +147,9 @@ python3 scripts/migrate_html_notes.py "/path/to/笔记库/Daily"
 
 ### 从源码构建（macOS）
 
-需要完整的 Xcode 16 或更新版本及其 Swift 6 工具链（包含 SwiftUI 宏插件，仅安装 Command Line Tools 不足以构建组件库）。运行 `./scripts/trace.sh check` 编译并测试，`./scripts/trace.sh install` 构建并安装应用。首次构建需要联网，由 Swift Package Manager 获取依赖。
+需要完整的 Xcode 16 或更新版本及其 Swift 6 工具链（包含 SwiftUI 宏插件，仅安装 Command Line Tools 不足以构建组件库），以及 Node.js 22 和 npm。运行 `./scripts/trace.sh check` 构建工作台、运行前端测试并编译和测试 Swift；`./scripts/trace.sh build-app` 生成 `dist/Trace.app`，`./scripts/trace.sh install` 构建并安装。首次构建需要联网获取 Swift 和 npm 依赖。
+
+`WorkspaceWeb/` 是 React + TypeScript 工作台。`./scripts/trace.sh build-web` 将生产资源打包到 Swift 资源目录；随后可以直接运行 `swift build`。开发前端可在该目录执行 `npm run dev`，浏览器页面没有原生连接时会明确提示未连接，真实保存必须在应用内验证。发布包离线加载界面，不需要 Node、CDN 或开发服务器；Markdown 读写、草稿持久化和 Pi 仍由 Swift 服务负责。前端第三方许可随工作台一起打包。
 
 设置页使用 [Luminare](https://github.com/MrKai77/Luminare) 的分组、按钮和开关组件；主题通过 `TraceSettingsComponents` 适配到 `TraceTheme`。依赖固定到提交 `7958d31`，完整解析结果保存在 `Package.resolved`。第三方许可随应用资源一同打包，见 `Sources/Trace/Resources/ThirdPartyNotices.txt`。
 
