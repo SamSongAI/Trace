@@ -181,6 +181,12 @@ struct MemoLibraryView: View {
                 }
             }.font(.system(size: 11)).foregroundStyle(theme.caption).padding(.horizontal, 28).padding(.vertical, 16)
             if let error = model.saveError { errorMessage(error).padding(.horizontal, 28) }
+            if model.documentConflict {
+                HStack(spacing: 14) {
+                    Button("另存草稿") { saveMarkdown(model.documentText, name: "草稿副本.md", onError: { model.saveError = $0 }) }
+                    Button("载入磁盘版本") { discardDocumentDraft() }
+                }.buttonStyle(.plain).font(.system(size: 11)).padding(.horizontal, 38).padding(.bottom, 8)
+            }
             if let warning = model.warning { errorMessage(warning).padding(.horizontal, 28) }
             if let document = model.openedDocument, !isSearching {
                 documentEditor(document)
@@ -346,7 +352,7 @@ struct MemoLibraryView: View {
                                                 if model.openedDocument != nil { model.navigate(to: model.selection) }
                                                 editorFocused = true; agentFocused = false
                                             }
-                                            Button("存为文档") { saveResponse(message.text) }
+                                            Button("存为文档") { saveMarkdown(message.text, name: "整理结果.md", onError: { pi.error = $0 }) }
                                         }.buttonStyle(.plain).font(.system(size: 10)).foregroundStyle(theme.caption)
                                     }
                                 }.padding(message.role == "user" ? 12 : 0).frame(maxWidth: .infinity, alignment: .leading)
@@ -448,6 +454,17 @@ struct MemoLibraryView: View {
         let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.prompt = "选择笔记库"
         if panel.runModal() == .OK, let url = panel.url { preserveEditingDraft(); settings.vaultPath = url.path }
     }
+    private func discardDocumentDraft() {
+        let alert = NSAlert()
+        alert.messageText = "载入磁盘版本？"
+        alert.informativeText = "当前文档的未保存草稿将被丢弃。需要保留时，请先另存草稿。"
+        alert.addButton(withTitle: "载入磁盘版本")
+        alert.addButton(withTitle: "取消")
+        if alert.runModal() == .alertFirstButtonReturn {
+            relinquishEditors()
+            model.discardDocumentDraft()
+        }
+    }
     private func createProject() {
         let alert = NSAlert(); alert.messageText = "新建项目"; alert.addButton(withTitle: "创建"); alert.addButton(withTitle: "取消")
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24)); field.placeholderString = "项目名称"; alert.accessoryView = field
@@ -469,11 +486,11 @@ struct MemoLibraryView: View {
             }
         }
     }
-    private func saveResponse(_ text: String) {
-        let panel = NSSavePanel(); panel.allowedContentTypes = [.init(filenameExtension: "md") ?? .plainText]; panel.nameFieldStringValue = "整理结果.md"; panel.directoryURL = model.workingDirectory
+    private func saveMarkdown(_ text: String, name: String, onError: (String) -> Void) {
+        let panel = NSSavePanel(); panel.allowedContentTypes = [.init(filenameExtension: "md") ?? .plainText]; panel.nameFieldStringValue = name; panel.directoryURL = model.workingDirectory
         if panel.runModal() == .OK, let url = panel.url {
             do { try text.write(to: url, atomically: true, encoding: .utf8); model.reload() }
-            catch { pi.error = error.localizedDescription }
+            catch { onError(error.localizedDescription) }
         }
     }
 }

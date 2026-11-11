@@ -20,11 +20,13 @@ final class MemoLibraryModel: ObservableObject {
     @Published var expandedFolders: Set<URL> = []
     @Published private(set) var selectedRecord: MemoRecord?
     @Published private(set) var openedDocument: URL?
+    @Published private(set) var documentConflict = false
     @Published var documentText = "" {
         didSet {
             if let url = openedDocument {
                 var drafts = settings.libraryWorkspaceDrafts
                 drafts[url.path] = documentText == documentSnapshot ? nil : documentText
+                drafts[documentBaselineKey(url)] = documentText == documentSnapshot ? nil : documentSnapshot
                 settings.libraryWorkspaceDrafts = drafts
             }
         }
@@ -260,7 +262,7 @@ final class MemoLibraryModel: ObservableObject {
         selection = .all
         draft = drafts[draftKey(.all)] ?? ""
         draftTag = nil
-        openedDocument = nil; selectedRecord = nil; expandedFolders = []
+        openedDocument = nil; documentConflict = false; selectedRecord = nil; expandedFolders = []
         folders = []; documents = []; records = []; filteredRecords = []; documentResults = []; documentSearchIndex = [:]
         tagCounts = [:]; tagTree = []; untaggedCount = 0; fileCount = 0; warning = nil
         query = ""; hasLoaded = false
@@ -269,6 +271,7 @@ final class MemoLibraryModel: ObservableObject {
 
     func navigate(to filter: MemoFilter) {
         openedDocument = nil
+        documentConflict = false
         selectedRecord = nil
         query = ""
         selection = filter
@@ -295,10 +298,15 @@ final class MemoLibraryModel: ObservableObject {
             let text = try String(contentsOf: url, encoding: .utf8)
             selectedRecord = nil
             openedDocument = url
-            documentSnapshot = text
-            documentText = settings.libraryWorkspaceDrafts[url.path] ?? text
+            let drafts = settings.libraryWorkspaceDrafts
+            let savedDraft = drafts[url.path]
+            // A persisted draft must keep the version it was based on. Legacy
+            // drafts without a baseline are treated conservatively on save.
+            documentSnapshot = drafts[documentBaselineKey(url)] ?? savedDraft ?? text
+            documentText = savedDraft ?? text
+            documentConflict = savedDraft != nil && documentSnapshot != text
             query = ""
-            saveError = nil
+            saveError = documentConflict ? LibraryEditError.changed.localizedDescription : nil
         } catch { saveError = "打开失败：\(error.localizedDescription)" }
     }
 
@@ -310,12 +318,29 @@ final class MemoLibraryModel: ObservableObject {
             documentSnapshot = documentText
             var drafts = settings.libraryWorkspaceDrafts
             drafts.removeValue(forKey: url.path)
+            drafts.removeValue(forKey: documentBaselineKey(url))
             settings.libraryWorkspaceDrafts = drafts
+            documentConflict = false
             saveError = nil
             NotificationCenter.default.post(name: .traceNotesChanged, object: nil)
             return true
-        } catch { saveError = error.localizedDescription; return false }
+        } catch {
+            if case LibraryEditError.changed = error { documentConflict = true }
+            saveError = error.localizedDescription
+            return false
+        }
     }
+
+    func discardDocumentDraft() {
+        guard let url = openedDocument else { return }
+        var drafts = settings.libraryWorkspaceDrafts
+        drafts.removeValue(forKey: url.path)
+        drafts.removeValue(forKey: documentBaselineKey(url))
+        settings.libraryWorkspaceDrafts = drafts
+        openDocument(url)
+    }
+
+    private func documentBaselineKey(_ url: URL) -> String { "document-base|" + url.path }
 
     @discardableResult
     func edit(_ record: MemoRecord, text: String) -> Bool {

@@ -34,13 +34,14 @@ enum LibraryFileEditor {
         // Ambiguous legacy blocks must be edited in the document, never guessed.
         guard matches.count == 1, let range = matches.first else { throw LibraryEditError.unsupported }
         let body: String
-        if block.contains(record.text) {
-            body = block.replacingOccurrences(of: record.text, with: text, options: [], range: block.range(of: record.text))
-        } else {
+        if block.components(separatedBy: "\n").allSatisfy({ $0.isEmpty || $0.hasPrefix(">") }) {
             func quoted(_ value: String) -> String { value.components(separatedBy: "\n").map { $0.isEmpty ? ">" : "> " + $0 }.joined(separator: "\n") }
             let original = quoted(record.text)
             guard let bodyRange = block.range(of: original) else { throw LibraryEditError.unsupported }
             body = block.replacingCharacters(in: bodyRange, with: quoted(text))
+        } else {
+            guard let bodyRange = block.range(of: record.text) else { throw LibraryEditError.unsupported }
+            body = block.replacingCharacters(in: bodyRange, with: text)
         }
         updated.replaceSubrange(range, with: body)
         if snapshot.contains("\r\n") { updated = updated.replacingOccurrences(of: "\n", with: "\r\n") }

@@ -108,6 +108,45 @@ final class LibraryWorkspaceTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "外部修改")
     }
 
+    func testRestoredDocumentDraftRetainsItsOriginalConflictBaseline() throws {
+        let url = root.appendingPathComponent("文档.md")
+        try "原始版本".write(to: url, atomically: true, encoding: .utf8)
+        let first = MemoLibraryModel(settings: settings)
+        first.openDocument(url)
+        first.documentText = "未保存的草稿"
+        first.navigate(to: .all)
+        try "外部新版本".write(to: url, atomically: true, encoding: .utf8)
+
+        let restored = MemoLibraryModel(settings: settings)
+        restored.openDocument(url)
+        XCTAssertTrue(restored.documentConflict)
+        XCTAssertFalse(restored.saveOpenDocument())
+        XCTAssertEqual(restored.documentText, "未保存的草稿")
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "外部新版本")
+
+        restored.discardDocumentDraft()
+        XCTAssertEqual(restored.documentText, "外部新版本")
+        XCTAssertFalse(restored.documentConflict)
+        XCTAssertFalse(restored.hasDocumentChanges)
+    }
+
+    func testSingleLineQuoteRemainsQuotedWhenEditedToMultipleLines() throws {
+        settings.dailyEntryThemePreset = .markdownQuote
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let writer = DailyNoteWriter(settings: settings)
+        try writer.save(text: "单行引用", to: .note, now: now)
+        let url = try writer.dailyNoteFileURL(for: now)
+        let original = try String(contentsOf: url, encoding: .utf8)
+        let record = try XCTUnwrap(MarkdownMemoReader().records(in: original, fileURL: url, kind: .daily, fallbackDate: now).first)
+        try LibraryFileEditor.replace(record, with: "第一行\n第二行")
+        let updated = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertTrue(updated.contains("> 第一行\n> 第二行"))
+        let records = MarkdownMemoReader().records(in: updated, fileURL: url, kind: .daily, fallbackDate: now)
+        XCTAssertEqual(records.count, 1)
+        XCTAssertEqual(records[0].text, "第一行\n第二行")
+        XCTAssertEqual(records[0].date, record.date)
+    }
+
     func testPiContextDeduplicatesOnlyIdenticalSourceAndText() {
         let model = LibraryPiModel()
         let url = root.appendingPathComponent("文档.md")
