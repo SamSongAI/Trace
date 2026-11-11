@@ -21,16 +21,6 @@ final class CaptureReliabilityTests: XCTestCase {
         }
     }
 
-    func testSelectionPersistsBeforeSaving() throws {
-        let context = try makeContext()
-        context.viewModel.selectedSection = .link
-        XCTAssertEqual(context.settings.defaultSection, .link)
-
-        let thread = try XCTUnwrap(context.settings.threadConfigs.last)
-        context.viewModel.selectedThread = thread
-        XCTAssertEqual(context.settings.defaultThread?.id, thread.id)
-    }
-
     func testFailedSaveKeepsTextAndReleasesSendingState() throws {
         let context = try makeContext()
         context.settings.vaultPath = ""
@@ -42,15 +32,14 @@ final class CaptureReliabilityTests: XCTestCase {
         XCTAssertFalse(context.viewModel.isSending)
     }
 
-    func testChatShortcutCannotWriteHiddenNoteDraft() throws {
+    func testLegacyAgentModeStillCapturesToInbox() throws {
         let context = try makeContext()
-        context.viewModel.text = "仍在笔记面板里的草稿"
-        context.viewModel.isAgentPresented = true
+        context.settings.noteWriteMode = .agent
+        context.viewModel.text = "旧 Agent 模式也能记录"
         context.controller.saveCurrentNote()
-
-        XCTAssertEqual(context.viewModel.text, "仍在笔记面板里的草稿")
-        XCTAssertFalse(context.viewModel.isSending)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: try context.writer.dailyNoteFileURL().path))
+        XCTAssertEqual(context.viewModel.text, "")
+        XCTAssertTrue(try String(contentsOf: context.writer.dailyNoteFileURL(), encoding: .utf8).contains("旧 Agent 模式也能记录"))
+        XCTAssertEqual(context.settings.noteWriteMode, .agent)
     }
 
     func testMissingLibraryDoesNotCreateAMistypedRoot() throws {
@@ -65,18 +54,18 @@ final class CaptureReliabilityTests: XCTestCase {
         XCTAssertFalse(context.viewModel.isSending)
     }
 
-    func testSavedThreadFeedbackPointsToTheWrittenFile() throws {
+    func testLegacyThreadSelectionCannotRedirectQuickCapture() throws {
         let context = try makeContext()
         let thread = ThreadConfig(name: "体验检查", targetFile: "Review/Thread.md")
         context.settings.noteWriteMode = .thread
         context.settings.threadConfigs = [thread]
-        context.viewModel.selectedThread = thread
-        context.viewModel.text = "线程保存位置检查"
+        context.viewModel.text = "快捷捕获固定写入随手记"
         context.controller.saveCurrentNote()
-
-        let expected = try ThreadWriter(settings: context.settings).threadFileURL(for: thread)
+        let expected = try context.writer.dailyNoteFileURL()
         XCTAssertEqual(context.viewModel.lastSavedURL, expected)
-        XCTAssertTrue(try String(contentsOf: expected, encoding: .utf8).contains("线程保存位置检查"))
+        XCTAssertTrue(try String(contentsOf: expected, encoding: .utf8).contains("快捷捕获固定写入随手记"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: try ThreadWriter(settings: context.settings).threadFileURL(for: thread).path))
+        XCTAssertEqual(context.settings.noteWriteMode, .thread)
     }
 
     func testRepeatedSaveDoesNotDuplicateOrClearTheNextDraft() throws {
@@ -101,6 +90,24 @@ final class CaptureReliabilityTests: XCTestCase {
             finished.fulfill()
         }
         wait(for: [finished], timeout: 2)
+    }
+
+    func testDiskFailureKeepsDraftAndRetrySavesExactlyOnce() throws {
+        let context = try makeContext()
+        context.settings.dailyFolderName = "Blocked"
+        let obstruction = URL(fileURLWithPath: context.settings.vaultPath).appendingPathComponent("Blocked")
+        try "这是测试障碍文件".write(to: obstruction, atomically: true, encoding: .utf8)
+        context.viewModel.text = "修复位置后重试保存"
+        context.controller.saveCurrentNote()
+        XCTAssertEqual(context.settings.draftText, "修复位置后重试保存")
+        XCTAssertTrue(context.viewModel.errorMessage != nil)
+        XCTAssertFalse(context.viewModel.isSending)
+        try FileManager.default.removeItem(at: obstruction)
+        context.controller.saveCurrentNote()
+        XCTAssertEqual(context.viewModel.text, "")
+        XCTAssertNil(context.viewModel.errorMessage)
+        let source = try String(contentsOf: context.writer.dailyNoteFileURL(), encoding: .utf8)
+        XCTAssertEqual(source.components(separatedBy: "修复位置后重试保存").count - 1, 1)
     }
 
     private func makeContext() throws -> Context {

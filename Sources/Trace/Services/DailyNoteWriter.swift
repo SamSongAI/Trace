@@ -60,6 +60,13 @@ final class DailyNoteWriter {
         }
     }
 
+    /// Quick capture always writes to the inbox, independent of legacy Note/Thread settings.
+    func saveCapture(text: String, now: Date = Date()) throws {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        try saveToDailyNote(text, to: .note, mode: .createNewEntry, now: now)
+    }
+
     private func saveToDailyNote(
         _ text: String,
         to section: NoteSection,

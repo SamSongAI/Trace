@@ -1,15 +1,13 @@
 import Foundation
 
 final class CaptureViewModel: ObservableObject {
+    @Published var pinned = false
     @Published var text: String = ""
-    @Published var selectedSection: NoteSection = .note
-    @Published var selectedThread: ThreadConfig? = nil
-    @Published var pinned: Bool = false
+    @Published var errorMessage: String?
     @Published var toastMessage: String?
     @Published var pastedImagePaths: [String] = []
     @Published var pastedImageMarkdowns: [String] = []
     @Published var isSending: Bool = false
-    @Published var isAgentPresented: Bool = false
     @Published var destinationURL: URL?
     @Published var lastSavedURL: URL?
 

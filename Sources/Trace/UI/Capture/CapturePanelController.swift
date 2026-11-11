@@ -39,7 +39,6 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         self.viewModel = viewModel
         super.init()
         bindPinnedBehavior()
-        bindSectionState()
         bindDraftState()
         bindDestinationState()
     }
@@ -64,17 +63,13 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
 
     func show() {
         rememberFrontmostApplicationBeforeShowing()
-        if settings.noteWriteMode == .agent {
-            settings.noteWriteMode = .dimension
-        }
-        viewModel.selectedSection = settings.defaultSection
-        viewModel.selectedThread = settings.defaultThread
         if viewModel.text.isEmpty {
             viewModel.text = settings.draftText
         }
         refreshDestination()
         let panel = panel ?? buildPanel()
         self.panel = panel
+        panel.appearance = NSAppearance(named: settings.appThemePreset == .dark ? .darkAqua : .aqua)
         applySavedFrameIfNeeded(on: panel)
 
         bringPanelToFront(panel)
@@ -122,6 +117,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             viewModel: viewModel,
             settings: settings,
             onSave: { [weak self] in self?.saveCurrentNote() },
+            onClose: { [weak self] in self?.hide() },
             onPasteImages: { [weak self] images in
                 self?.markdownForPastedImages(images) ?? []
             }
@@ -153,71 +149,21 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 return event
             }
 
+            if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+               event.charactersIgnoringModifiers?.lowercased() == "p" {
+                viewModel.pinned.toggle(); return nil
+            }
             if event.keyCode == UInt16(kVK_Escape) {
+                if let editor = panel.firstResponder as? NSTextView, editor.hasMarkedText() { return event }
                 hide()
                 return nil
             }
 
-            let modifierFlags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-
-            if modifierFlags == .command, event.charactersIgnoringModifiers?.lowercased() == "p" {
-                viewModel.pinned.toggle()
+            if event.keyCode == UInt16(kVK_Return),
+               event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command {
+                saveCurrentNote()
                 return nil
             }
-
-            if matchesShortcut(
-                event,
-                keyCode: settings.modeToggleKeyCode,
-                modifiers: settings.modeToggleModifiers
-            ) {
-                NotificationCenter.default.post(name: .traceCycleMode, object: nil)
-                return nil
-            }
-
-            // Chat input must never save the note draft hidden behind it.
-            if viewModel.isAgentPresented {
-                if matchesShortcut(event, keyCode: settings.sendNoteKeyCode, modifiers: settings.sendNoteModifiers) {
-                    NotificationCenter.default.post(name: .traceSubmitAgent, object: nil)
-                    return nil
-                }
-                return event
-            }
-
-            if matchesShortcut(
-                event,
-                keyCode: settings.appendNoteKeyCode,
-                modifiers: settings.appendNoteModifiers
-            ) {
-                saveCurrentNote(mode: .appendToLatestEntry)
-                return nil
-            }
-
-            if matchesShortcut(
-                event,
-                keyCode: settings.sendNoteKeyCode,
-                modifiers: settings.sendNoteModifiers
-            ) {
-                saveCurrentNote(mode: .createNewEntry)
-                return nil
-            }
-
-            if modifierFlags.contains(.command), let key = event.charactersIgnoringModifiers {
-                // Thread mode: Command+number switches threads
-                if settings.noteWriteMode == .thread {
-                    if let thread = selectThread(forShortcutKey: key) {
-                        viewModel.selectedThread = thread
-                        return nil
-                    }
-                } else {
-                    // Daily mode: Command+number switches sections
-                    if let section = selectSection(forShortcutKey: key) {
-                        viewModel.selectedSection = section
-                        return nil
-                    }
-                }
-                return event
-            }
-
             return event
         }
     }
@@ -323,9 +269,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         return intersection.width * intersection.height
     }
 
-    func saveCurrentNote(mode: DailyNoteSaveMode = .createNewEntry) {
-        guard !viewModel.isSending, !viewModel.isAgentPresented,
-              settings.noteWriteMode != .agent else { return }
+    func saveCurrentNote() {
+        guard !viewModel.isSending else { return }
+        viewModel.errorMessage = nil
 
         // Flush any in-progress IME composition before reading text.
         panel?.makeFirstResponder(nil)
@@ -338,15 +284,8 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             return
         }
 
-        // Validate thread selection for thread mode
-        if settings.noteWriteMode == .thread && viewModel.selectedThread == nil {
-            viewModel.showToast(L10n.noThreadSelected)
-            NotificationCenter.default.post(name: .traceFocusInput, object: nil)
-            return
-        }
-
         if let issue = settings.vaultPathValidationIssue {
-            viewModel.showToast(issue.message, duration: 4)
+            viewModel.errorMessage = issue.message
             NotificationCenter.default.post(name: .traceFocusInput, object: nil)
             return
         }
@@ -355,32 +294,10 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         do {
             let savedAt = Date()
             let destination = try destinationURL(at: savedAt)
-            let targetSection: NoteSection = settings.noteWriteMode == .dimension ? viewModel.selectedSection : .note
-            try writer.save(
-                text: trimmedText,
-                to: targetSection,
-                mode: mode,
-                thread: viewModel.selectedThread,
-                now: savedAt
-            )
+            try writer.saveCapture(text: trimmedText, now: savedAt)
             viewModel.lastSavedURL = destination
             viewModel.destinationURL = destination
             NotificationCenter.default.post(name: .traceNotesChanged, object: nil)
-            settings.lastUsedSectionIndex = viewModel.selectedSection.index
-            if let thread = viewModel.selectedThread {
-                settings.setLastUsedThread(thread)
-            }
-
-            let destinationName: String
-            switch settings.noteWriteMode {
-            case .dimension:
-                destinationName = settings.title(for: viewModel.selectedSection)
-            case .thread:
-                destinationName = viewModel.selectedThread?.name ?? ""
-            case .agent:
-                destinationName = "Agent"
-            }
-            viewModel.showToast(String(format: L10n.savedTo, destinationName))
 
             // Clear only the text that was just written. Feedback must not clear a later draft.
             viewModel.resetInput()
@@ -399,19 +316,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         }
     }
 
-    private func matchesShortcut(_ event: NSEvent, keyCode: UInt32, modifiers: UInt32) -> Bool {
-        KeyboardShortcut(keyCode: keyCode, modifiers: modifiers).matches(event)
-    }
-
     private func showError(_ message: String) {
-        guard let panel else { return }
-        let alert = NSAlert()
-        alert.messageText = L10n.saveFailed
-        alert.informativeText = message
-        alert.alertStyle = .warning
-        alert.beginSheetModal(for: panel) { _ in
-            NotificationCenter.default.post(name: .traceFocusInput, object: nil)
-        }
+        viewModel.errorMessage = message
+        NotificationCenter.default.post(name: .traceFocusInput, object: nil)
     }
 
     private func markdownForPastedImages(_ images: [NSImage]) -> [String] {
@@ -481,34 +388,10 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             }
             .store(in: &cancellables)
 
-        viewModel.$selectedSection
-            .dropFirst()
-            .sink { [weak self] section in
-                self?.settings.lastUsedSectionIndex = section.index
-            }
-            .store(in: &cancellables)
-
-        viewModel.$selectedThread
-            .dropFirst()
-            .compactMap { $0 }
-            .sink { [weak self] thread in
-                self?.settings.setLastUsedThread(thread)
-            }
-            .store(in: &cancellables)
     }
 
     private func destinationURL(at date: Date = Date()) throws -> URL {
-        switch settings.noteWriteMode {
-        case .dimension:
-            return try writer.dailyNoteFileURL(for: date)
-        case .thread:
-            guard let thread = viewModel.selectedThread else {
-                throw DailyNoteWriterError.invalidTargetFolderPath
-            }
-            return try ThreadWriter(settings: settings).threadFileURL(for: thread)
-        case .agent:
-            throw DailyNoteWriterError.invalidTargetFolderPath
-        }
+        try writer.dailyNoteFileURL(for: date)
     }
 
     private func refreshDestination() {
@@ -521,54 +404,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             .sink { [weak self] _ in self?.refreshDestination() }
             .store(in: &cancellables)
 
-        viewModel.$selectedThread
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.refreshDestination() }
-            .store(in: &cancellables)
-
         NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
             .sink { [weak self] _ in self?.refreshDestination() }
             .store(in: &cancellables)
-    }
-
-    private func bindSectionState() {
-        settings.$sectionTitles
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _ in
-                guard let self else { return }
-                self.viewModel.selectedSection = self.settings.resolvedSection(for: self.viewModel.selectedSection)
-            }
-            .store(in: &cancellables)
-
-        settings.$threadConfigs
-            .receive(on: RunLoop.main)
-            .sink { [weak self] configs in
-                guard let self else { return }
-                self.viewModel.selectedThread = configs.first { $0.id == self.viewModel.selectedThread?.id }
-                    ?? self.settings.defaultThread
-            }
-            .store(in: &cancellables)
-    }
-
-    private func selectSection(forShortcutKey key: String) -> NoteSection? {
-        guard let shortcutNumber = Int(key), (1...NoteSection.maximumCount).contains(shortcutNumber) else {
-            return nil
-        }
-
-        return settings.section(atShortcutIndex: shortcutNumber - 1)
-    }
-
-    private func selectThread(forShortcutKey key: String) -> ThreadConfig? {
-        guard let shortcutNumber = Int(key), shortcutNumber >= 1 else {
-            return nil
-        }
-
-        let sortedThreads = settings.threadConfigs.sorted(by: { $0.order < $1.order })
-        guard sortedThreads.indices.contains(shortcutNumber - 1) else {
-            return nil
-        }
-
-        return sortedThreads[shortcutNumber - 1]
     }
 
     func windowDidMove(_ notification: Notification) {
