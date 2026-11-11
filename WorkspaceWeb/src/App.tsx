@@ -3,13 +3,14 @@ import { Button } from '@base-ui/react/button';
 import { Collapsible } from '@base-ui/react/collapsible';
 import { ContextMenu } from '@base-ui/react/context-menu';
 import { Dialog } from '@base-ui/react/dialog';
+import { Menu } from '@base-ui/react/menu';
 import { Popover } from '@base-ui/react/popover';
 import { ArrowLeft, ArrowUp, Check, ChevronDown, ChevronRight, Copy, FileCode2, FileText, Folder as FolderIcon, FolderOpen, Inbox, Layers, MessageSquare, Plus, Search, Settings, Square, X } from 'lucide-react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Editor, type EditorHandle } from './Editor';
 import { request } from './bridge';
-import { documentPresentation, remainingDraft, routeKey, visibleDocumentBody, type Folder, type Payload, type RecordItem, type Reply, type Route, type Snapshot } from './types';
+import { creationDirectory, documentPresentation, remainingDraft, routeKey, visibleDocumentBody, type FileItem, type Folder, type Payload, type RecordItem, type Reply, type Route, type Snapshot } from './types';
 
 function IconButton({ label, children, onClick, disabled = false }: { label: string; children: ReactNode; onClick(): void; disabled?: boolean }) {
   return <Button className="icon-button" aria-label={label} title={label} onClick={onClick} disabled={disabled}>{children}</Button>;
@@ -17,6 +18,8 @@ function IconButton({ label, children, onClick, disabled = false }: { label: str
 
 type SelectedText = { recordID?: string; text: string; rect: DOMRect };
 type PendingDraft = { text: string; routeID: string; scopeID: string; seq: number };
+type EntryAction = { type: 'createDocument' | 'createFolder' | 'renameEntry'; parentID?: string; id?: string; targetName: string; initialName?: string; isFile?: boolean; requestID: string };
+type OpenEntryAction = (action: Omit<EntryAction, 'requestID'>) => void;
 
 export function App() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -37,8 +40,10 @@ export function App() {
   const [editing, setEditing] = useState<RecordItem | null>(null);
   const [editText, setEditText] = useState('');
   const [selection, setSelection] = useState<SelectedText | null>(null);
-  const [projectDialog, setProjectDialog] = useState(false);
-  const [projectName, setProjectName] = useState('');
+  const [entryAction, setEntryAction] = useState<EntryAction | null>(null);
+  const [entryName, setEntryName] = useState('');
+  const [entryError, setEntryError] = useState<string | null>(null);
+  const entryInput = useRef<HTMLInputElement>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [limit, setLimit] = useState(40);
   const [sidebarVisible, setSidebarVisible] = useState(true);
@@ -201,6 +206,26 @@ export function App() {
     }
   };
 
+  const openEntryDialog: OpenEntryAction = action => {
+    if (navigationRef.current) return;
+    setEntryName(action.initialName ?? ''); setEntryError(null); setError(null);
+    setEntryAction({ ...action, requestID: makeRequestID() });
+    setSelection(null);
+  };
+
+  const submitEntry = async () => {
+    if (!entryAction || navigationRef.current || !entryName.trim()) return;
+    setEntryError(null);
+    const reply = await transition(entryAction.type, {
+      parentID: entryAction.parentID,
+      id: entryAction.id,
+      name: entryName,
+      requestID: entryAction.requestID,
+    });
+    if (reply.ok) setEntryAction(null);
+    else { setEntryError(reply.error ?? '未能完成，请重试。'); setError(null); }
+  };
+
   const changeDocument = (text: string) => {
     documentRef.current = text; setDocumentText(text); setError(null);
     if (stateRef.current?.document) void invoke('updateDocument', { id: stateRef.current.document.id, text });
@@ -310,6 +335,8 @@ export function App() {
   const isDocument = !!snapshot.document;
   const isSource = documentPresentation(snapshot.document) === 'source';
   const documentBody = visibleDocumentBody(snapshot.documentBody, snapshot.document, snapshot.recordCount);
+  const creationTarget = creationDirectory(route, snapshot.rootDirectoryID ?? snapshot.scopeID, snapshot.workspaceName, snapshot.managementParentID);
+  const entryTitle = entryAction?.type === 'renameEntry' ? '重命名' : entryAction?.type === 'createDocument' ? '新建文档' : '新建文件夹';
 
   return <div className={`workspace ${sidebarVisible ? '' : 'sidebar-hidden'} ${piVisible ? 'pi-open' : ''}`} style={theme}>
     {sidebarVisible && <aside className="sidebar" aria-label="笔记库导航">
@@ -325,10 +352,16 @@ export function App() {
         <Button className={`nav-row ${route.kind === 'all' && !isDocument ? 'active' : ''}`} onClick={() => void navigate({ kind: 'all' })}><Layers size={16} /><span>全部记录</span></Button>
         <Button className={`nav-row ${route.kind === 'inbox' && !isDocument ? 'active' : ''}`} onClick={() => void navigate({ kind: 'inbox' })}><Inbox size={16} /><span>随手记</span></Button>
       </nav>
-      <div className="section-title"><span>项目</span><IconButton label="新建项目" onClick={() => { setProjectName(''); setProjectDialog(true); }}><Plus size={15} /></IconButton></div>
+      <div className="section-title"><span>项目</span><Menu.Root>
+        <Menu.Trigger className="icon-button" aria-label="新建文档或文件夹" title="新建文档或文件夹" disabled={navigating || !snapshot.hasLibrary}><Plus size={15} /></Menu.Trigger>
+        <Menu.Portal><Menu.Positioner className="menu-positioner" side="bottom" align="start" sideOffset={5}><Menu.Popup className="menu-popup">
+          <Menu.Item className="menu-item" onClick={() => openEntryDialog({ type: 'createDocument', parentID: creationTarget.id, targetName: creationTarget.name, isFile: true })}><FileText size={14} />新建文档</Menu.Item>
+          <Menu.Item className="menu-item" onClick={() => openEntryDialog({ type: 'createFolder', parentID: creationTarget.id, targetName: creationTarget.name })}><FolderIcon size={14} />新建文件夹</Menu.Item>
+        </Menu.Popup></Menu.Positioner></Menu.Portal>
+      </Menu.Root></div>
       <div className="folder-scroll">
-        {snapshot.folders.map(folder => <FolderRow key={folder.id} folder={folder} route={route} originID={snapshot.originFolderID} expanded={expanded} setExpanded={changeExpanded} onNavigate={id => void navigate({ kind: 'project', id })} onDocument={id => void openDocument(id)} />)}
-        {snapshot.documents.map(file => <Button key={file.id} className={`nav-row file-row ${snapshot.document?.id === file.id ? 'active' : ''}`} onClick={() => void openDocument(file.id)}><FileText size={15} /><span>{file.name}</span></Button>)}
+        {snapshot.folders.map(folder => <FolderRow key={folder.id} folder={folder} route={route} originID={snapshot.originFolderID} expanded={expanded} setExpanded={changeExpanded} onNavigate={id => void navigate({ kind: 'project', id })} onDocument={id => void openDocument(id)} onEntryAction={openEntryDialog} />)}
+        {snapshot.documents.map(file => <FileRow key={file.id} file={file} route={route} onDocument={id => void openDocument(id)} onEntryAction={openEntryDialog} />)}
       </div>
       <Button className="nav-row settings-row" onClick={() => void invoke('settings')}><Settings size={16} /><span>设置</span></Button>
     </aside>}
@@ -405,12 +438,18 @@ export function App() {
       </div>
     </aside>}
 
-    <Dialog.Root open={projectDialog} onOpenChange={setProjectDialog}>
-      <Dialog.Portal><Dialog.Backdrop className="dialog-backdrop" /><Dialog.Popup className="dialog-popup">
-        <Dialog.Title className="dialog-title">新建项目</Dialog.Title>
-        <form onSubmit={event => { event.preventDefault(); void transition('createProject', { name: projectName }).then(reply => { if (reply.ok) setProjectDialog(false); }); }}>
-          <input className="project-input" value={projectName} onChange={event => setProjectName(event.target.value)} placeholder="项目名称" aria-label="项目名称" autoFocus />
-          <div className="dialog-actions"><Dialog.Close className="button secondary">取消</Dialog.Close><Button className="button primary" type="submit" disabled={navigating || !projectName.trim()}>创建</Button></div>
+    <Dialog.Root open={!!entryAction} onOpenChange={open => { if (!open && !navigating) setEntryAction(null); }}>
+      <Dialog.Portal><Dialog.Backdrop className="dialog-backdrop" /><Dialog.Popup className="dialog-popup" initialFocus={entryInput}>
+        <Dialog.Title className="dialog-title">{entryTitle}</Dialog.Title>
+        <Dialog.Description className="dialog-description">{entryAction?.type === 'renameEntry' ? entryAction.targetName : `位置：${entryAction?.targetName ?? ''}`}</Dialog.Description>
+        <form onSubmit={event => { event.preventDefault(); void submitEntry(); }}>
+          <input ref={entryInput} className="project-input" value={entryName} onChange={event => { setEntryName(event.target.value); setEntryError(null); }} onFocus={event => {
+            const value = event.currentTarget.value;
+            const end = entryAction?.isFile && /\.md$/i.test(value) ? value.length - 3 : value.length;
+            event.currentTarget.setSelectionRange(0, end);
+          }} placeholder={entryAction?.isFile ? '文档名称' : '文件夹名称'} aria-label="名称" disabled={navigating} />
+          {entryError && <p className="dialog-error" role="alert">{entryError}</p>}
+          <div className="dialog-actions"><Dialog.Close className="button secondary" disabled={navigating}>取消</Dialog.Close><Button className="button primary" type="submit" disabled={navigating || !entryName.trim()}>{navigating ? '处理中…' : entryAction?.type === 'renameEntry' ? '重命名' : '创建'}</Button></div>
         </form>
       </Dialog.Popup></Dialog.Portal>
     </Dialog.Root>
@@ -425,21 +464,42 @@ export function App() {
   </div>;
 }
 
-function FolderRow({ folder, route, originID, expanded, setExpanded, onNavigate, onDocument }: {
-  folder: Folder; route: Route; originID?: string | null; expanded: Set<string>; setExpanded: React.Dispatch<React.SetStateAction<Set<string>>>; onNavigate(id: string): void; onDocument(id: string): void;
+function FolderRow({ folder, route, originID, expanded, setExpanded, onNavigate, onDocument, onEntryAction }: {
+  folder: Folder; route: Route; originID?: string | null; expanded: Set<string>; setExpanded: React.Dispatch<React.SetStateAction<Set<string>>>; onNavigate(id: string): void; onDocument(id: string): void; onEntryAction: OpenEntryAction;
 }) {
   const open = expanded.has(folder.id);
   const active = route.kind === 'project' && route.id === folder.id;
   return <Collapsible.Root open={open} onOpenChange={value => setExpanded(current => { const next = new Set(current); if (value) next.add(folder.id); else next.delete(folder.id); return next; })}>
-    <div className={`folder-row ${active ? 'active' : ''} ${originID === folder.id && !active ? 'origin' : ''}`}>
-      <Collapsible.Trigger className="folder-toggle" aria-label={`${open ? '收起' : '展开'}${folder.name}`}>{open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}</Collapsible.Trigger>
-      <Button className="folder-name" onClick={() => onNavigate(folder.id)}><FolderIcon size={16} /><span>{folder.name}</span></Button>
-    </div>
+    <ContextMenu.Root>
+      <ContextMenu.Trigger render={<div />} className={`folder-row ${active ? 'active' : ''} ${originID === folder.id && !active ? 'origin' : ''}`} aria-keyshortcuts="F2" onKeyDown={event => {
+        if (event.key === 'F2') { event.preventDefault(); event.stopPropagation(); onEntryAction({ type: 'renameEntry', id: folder.id, targetName: folder.name, initialName: folder.name }); }
+      }}>
+        <Collapsible.Trigger className="folder-toggle" aria-label={`${open ? '收起' : '展开'}${folder.name}`}>{open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}</Collapsible.Trigger>
+        <Button className="folder-name" onClick={() => onNavigate(folder.id)}><FolderIcon size={16} /><span>{folder.name}</span></Button>
+      </ContextMenu.Trigger>
+      <ContextMenu.Portal><ContextMenu.Positioner className="menu-positioner"><ContextMenu.Popup className="menu-popup">
+        <ContextMenu.Item className="menu-item" onClick={() => onEntryAction({ type: 'createDocument', parentID: folder.id, targetName: folder.name, isFile: true })}><FileText size={14} />新建文档</ContextMenu.Item>
+        <ContextMenu.Item className="menu-item" onClick={() => onEntryAction({ type: 'createFolder', parentID: folder.id, targetName: folder.name })}><FolderIcon size={14} />新建子文件夹</ContextMenu.Item>
+        <ContextMenu.Separator className="menu-separator" />
+        <ContextMenu.Item className="menu-item" onClick={() => onEntryAction({ type: 'renameEntry', id: folder.id, targetName: folder.name, initialName: folder.name })}>重命名</ContextMenu.Item>
+      </ContextMenu.Popup></ContextMenu.Positioner></ContextMenu.Portal>
+    </ContextMenu.Root>
     <Collapsible.Panel className="folder-children">
-      {folder.children.map(child => <FolderRow key={child.id} folder={child} route={route} originID={originID} expanded={expanded} setExpanded={setExpanded} onNavigate={onNavigate} onDocument={onDocument} />)}
-      {folder.files.map(file => <Button key={file.id} className={`nav-row file-row ${route.kind === 'document' && route.id === file.id ? 'active' : ''}`} onClick={() => onDocument(file.id)}><FileText size={14} /><span>{file.name}</span></Button>)}
+      {folder.children.map(child => <FolderRow key={child.id} folder={child} route={route} originID={originID} expanded={expanded} setExpanded={setExpanded} onNavigate={onNavigate} onDocument={onDocument} onEntryAction={onEntryAction} />)}
+      {folder.files.map(file => <FileRow key={file.id} file={file} route={route} onDocument={onDocument} onEntryAction={onEntryAction} />)}
     </Collapsible.Panel>
   </Collapsible.Root>;
+}
+
+function FileRow({ file, route, onDocument, onEntryAction }: { file: FileItem; route: Route; onDocument(id: string): void; onEntryAction: OpenEntryAction }) {
+  return <ContextMenu.Root>
+    <ContextMenu.Trigger render={<Button />} className={`nav-row file-row ${route.kind === 'document' && route.id === file.id ? 'active' : ''}`} onClick={() => onDocument(file.id)} aria-keyshortcuts="F2" onKeyDown={event => {
+      if (event.key === 'F2') { event.preventDefault(); event.stopPropagation(); onEntryAction({ type: 'renameEntry', id: file.id, targetName: file.name, initialName: file.name, isFile: true }); }
+    }}><FileText size={14} /><span>{file.name}</span></ContextMenu.Trigger>
+    <ContextMenu.Portal><ContextMenu.Positioner className="menu-positioner"><ContextMenu.Popup className="menu-popup">
+      <ContextMenu.Item className="menu-item" onClick={() => onEntryAction({ type: 'renameEntry', id: file.id, targetName: file.name, initialName: file.name, isFile: true })}>重命名</ContextMenu.Item>
+    </ContextMenu.Popup></ContextMenu.Positioner></ContextMenu.Portal>
+  </ContextMenu.Root>;
 }
 
 function makeRequestID(): string {

@@ -55,6 +55,8 @@ kbd { font: inherit; font-size: 10px; letter-spacing: -.3px; opacity: .65; white
 .folder-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; }
 .folder-row { display: flex; position: relative; align-items: center; border-radius: 6px; min-height: 33px; }
 .folder-row.origin::before { content: ''; position: absolute; height: 15px; width: 2px; left: 1px; background: var(--accent); border-radius: 1px; }
+.folder-row:focus { outline: none; }
+.folder-row:focus-visible { outline: 1px solid var(--focus-ring); outline-offset: 1px; }
 .folder-toggle { width: 23px; height: 31px; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: transparent; color: var(--muted); border-radius: 4px; flex-shrink: 0; }
 .folder-name { display: flex; gap: 8px; padding: 5px 7px 5px 0; align-items: center; flex: 1; min-width: 0; background: transparent; color: inherit; text-align: left; font-size: 12px; min-height: 33px; }
 .folder-name span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -168,6 +170,8 @@ kbd { font: inherit; font-size: 10px; letter-spacing: -.3px; opacity: .65; white
 .dialog-backdrop { position: fixed; inset: 0; background: rgba(30, 29, 26, .2); z-index: 50; }
 .dialog-popup { position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 51; width: 340px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 23px; box-shadow: 0 15px 55px rgba(0, 0, 0, .15); outline: none; }
 .dialog-title { font-size: 16px; font-weight: 600; margin: 0 0 22px; }
+.dialog-description { margin: -10px 0 17px; color: var(--text-secondary); font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }
+.dialog-error { margin: 10px 0 0; color: #98523e; font-size: 11px; line-height: 1.65; }
 .project-input { height: 37px; padding: 0 10px; width: 100%; background: var(--background); border: 1px solid var(--border); border-radius: 6px; font-size: 13px; }
 .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 24px; }
 @media (max-width: 1000px) {

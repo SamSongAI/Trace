@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { documentPresentation, remainingDraft, routeKey, visibleDocumentBody, type DocumentState } from './types';
+import { creationDirectory, documentPresentation, remainingDraft, routeKey, visibleDocumentBody, type DocumentState } from './types';
 
 describe('save acknowledgements', () => {
   it('clears only the exact submitted draft', () => {
@@ -9,6 +9,24 @@ describe('save acknowledgements', () => {
   it('keeps project identity distinct from the global capture scope', () => {
     expect(routeKey({ kind: 'project', id: '/notes/项目', title: '项目' })).toBe('/notes/项目');
     expect(routeKey({ kind: 'all', title: '全部记录' })).toBe('all');
+  });
+});
+
+describe('file tree creation targets', () => {
+  it('creates beside the selected file rather than inside a file path', () => {
+    expect(creationDirectory({ kind: 'document', id: '/notes/Trace/想法.md', title: '想法.md' }, '/notes', '我的笔记')).toEqual({ id: '/notes/Trace', name: 'Trace' });
+    expect(creationDirectory({ kind: 'document', id: '/notes/想法.md', title: '想法.md' }, '/notes', '我的笔记')).toEqual({ id: '/notes', name: '笔记库' });
+  });
+
+  it('uses the actual selected folder or root independently from selected records', () => {
+    expect(creationDirectory({ kind: 'project', id: '/notes/Trace/设计', title: '设计' }, '/notes', '我的笔记')).toEqual({ id: '/notes/Trace/设计', name: 'Trace/设计' });
+    expect(creationDirectory({ kind: 'all', title: '全部记录' }, '/notes', '我的笔记')).toEqual({ id: '/notes', name: '笔记库' });
+    expect(creationDirectory({ kind: 'inbox', title: '随手记' }, '/notes', '我的笔记')).toEqual({ id: '/notes', name: '笔记库' });
+  });
+
+  it('uses the native management target so daily files cannot create hidden tree entries', () => {
+    expect(creationDirectory({ kind: 'document', id: '/notes/Daily/2026-11-11.md', title: '2026-11-11.md' }, '/notes', '我的笔记', '/notes')).toEqual({ id: '/notes', name: '笔记库' });
+    expect(creationDirectory({ kind: 'document', id: '/notes/Trace/记录.md', title: '记录.md' }, '/notes', '我的笔记', '/notes/Trace')).toEqual({ id: '/notes/Trace', name: 'Trace' });
   });
 });
 

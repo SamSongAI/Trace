@@ -514,6 +514,12 @@ final class AppSettings: ObservableObject {
         set { defaults.set(newValue, forKey: SettingKeys.libraryDraftTag) }
     }
 
+    /// Explicit defaults survive a user renaming a project's initial record file.
+    var libraryProjectDefaults: [String: String] {
+        get { defaults.dictionary(forKey: "trace.libraryProjectDefaults") as? [String: String] ?? [:] }
+        set { defaults.set(newValue, forKey: "trace.libraryProjectDefaults") }
+    }
+
     var libraryWorkspaceDrafts: [String: String] {
         get { defaults.dictionary(forKey: "trace.libraryWorkspaceDrafts") as? [String: String] ?? [:] }
         set { defaults.set(newValue, forKey: "trace.libraryWorkspaceDrafts") }

@@ -38,6 +38,9 @@ final class WorkspaceBridgeTests: XCTestCase {
         var message = payload
         if message["scopeID"] == nil { message["scopeID"] = model.workingDirectory.path }
         if message["routeID"] == nil { message["routeID"] = bridge.currentRouteID }
+        if ["createDocument", "createFolder", "renameEntry"].contains(type), message["requestID"] == nil {
+            message["requestID"] = UUID().uuidString
+        }
         sequence += 1
         message["clientID"] = "bridge-test"
         message["seq"] = sequence
@@ -257,5 +260,130 @@ final class WorkspaceBridgeTests: XCTestCase {
         XCTAssertEqual(result["ok"] as? Bool, false)
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "其他编辑器写入的新正文")
         XCTAssertEqual(model.documentText, "原先看到的正文，加了一个字")
+    }
+
+    func testCreatesDocumentInRequestedFolderAndRetryDoesNotDuplicateIt() throws {
+        let folder = root.appendingPathComponent("资料")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let payload: [String: Any] = ["parentID": folder.path, "name": "方案", "requestID": UUID().uuidString,
+                                      "routeID": bridge.currentRouteID, "scopeID": model.workingDirectory.path]
+        XCTAssertEqual(request(type: "createDocument", payload: payload)["ok"] as? Bool, true)
+        let file = folder.appendingPathComponent("方案.md")
+        XCTAssertEqual(model.openedDocument, file)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertEqual(try Data(contentsOf: file).count, 0)
+        XCTAssertEqual(request(type: "createDocument", payload: payload)["ok"] as? Bool, true)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["方案.md"])
+        XCTAssertEqual(request(type: "createRecord", payload: ["text": "新文档第一条", "requestID": UUID().uuidString])["ok"] as? Bool, true)
+        XCTAssertEqual(model.lastSavedURL, file)
+    }
+
+    func testCreatesNestedFolderAndRejectsInvalidNamesWithoutOverwriting() throws {
+        let parent = root.appendingPathComponent("外层")
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        XCTAssertEqual(request(type: "createFolder", payload: ["parentID": parent.path, "name": "内层"])["ok"] as? Bool, true)
+        let nested = parent.appendingPathComponent("内层")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: nested.path))
+        XCTAssertEqual(request(type: "createDocument", payload: ["parentID": nested.path, "name": "笔记.md"])["ok"] as? Bool, true)
+        let file = nested.appendingPathComponent("笔记.md")
+        try "已经存在的内容".write(to: file, atomically: true, encoding: .utf8)
+        XCTAssertEqual(request(type: "createDocument", payload: ["parentID": nested.path, "name": "笔记"])["ok"] as? Bool, false)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "已经存在的内容")
+        XCTAssertEqual(request(type: "createDocument", payload: ["parentID": nested.path, "name": "../越界"])["ok"] as? Bool, false)
+        XCTAssertEqual(request(type: "createFolder", payload: ["parentID": nested.path, "name": ".隐藏"])["ok"] as? Bool, false)
+        XCTAssertEqual(request(type: "createDocument", payload: ["parentID": nested.path, "name": "不可\n见"])["ok"] as? Bool, false)
+    }
+
+    func testFileRenamePreservesSourceCaptureAndRecordEditDrafts() throws {
+        let folder = root.appendingPathComponent("项目")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let old = folder.appendingPathComponent("旧文档.md"), new = folder.appendingPathComponent("新文档.md")
+        let original = "# 计划\n\n## 2026-11-11 10:00\n\n原始记录正文\n"
+        try original.write(to: old, atomically: true, encoding: .utf8)
+        settings.threadConfigs = [ThreadConfig(name: "预设", targetFile: "项目/旧文档.md")]
+        _ = request(type: "openDocument", payload: ["id": old.path])
+        let record = try XCTUnwrap((bridge.snapshot()["records"] as? [[String: Any]])?.first)
+        let recordID = try XCTUnwrap(record["id"] as? String)
+        _ = request(type: "updateRecordDraft", payload: ["id": recordID, "text": "未保存的卡片修改"])
+        _ = request(type: "updateDraft", payload: ["text": "未提交的新增内容"])
+        _ = request(type: "setDocumentView", payload: ["mode": "source"])
+        let sourceDraft = original + "\n未保存的源码修改\n"
+        _ = request(type: "updateDocument", payload: ["id": old.path, "text": sourceDraft])
+        let payload: [String: Any] = ["id": old.path, "name": "新文档", "requestID": UUID().uuidString,
+                                      "routeID": bridge.currentRouteID, "scopeID": model.workingDirectory.path]
+        XCTAssertEqual(request(type: "renameEntry", payload: payload)["ok"] as? Bool, true)
+        XCTAssertEqual(model.openedDocument, new)
+        XCTAssertEqual(model.documentText, sourceDraft)
+        XCTAssertEqual(model.draft, "未提交的新增内容")
+        XCTAssertEqual(try String(contentsOf: new, encoding: .utf8), original)
+        XCTAssertEqual(FileManager.default.fileExists(atPath: old.path), false)
+        XCTAssertEqual((bridge.snapshot()["document"] as? [String: Any])?["viewMode"] as? String, "source")
+        XCTAssertEqual((bridge.snapshot()["records"] as? [[String: Any]])?.first?["draftText"] as? String, "未保存的卡片修改")
+        XCTAssertEqual(settings.threadConfigs.first?.targetFile, "项目/新文档.md")
+        XCTAssertEqual(request(type: "renameEntry", payload: payload)["ok"] as? Bool, true)
+        XCTAssertEqual(request(type: "saveDocument", payload: ["id": new.path, "text": sourceDraft])["ok"] as? Bool, true)
+        XCTAssertEqual(try String(contentsOf: new, encoding: .utf8), sourceDraft)
+    }
+
+    func testFolderRenameMovesDescendantDraftsAndPiScopeWithoutTouchingSiblingPrefix() throws {
+        let folder = root.appendingPathComponent("项目"), renamed = root.appendingPathComponent("新项目")
+        let sub = folder.appendingPathComponent("子目录")
+        try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+        let oldFile = sub.appendingPathComponent("笔记.md"), newFile = renamed.appendingPathComponent("子目录/笔记.md")
+        try "原始正文".write(to: oldFile, atomically: true, encoding: .utf8)
+        var drafts = settings.libraryWorkspaceDrafts
+        let siblingKey = root.appendingPathComponent("项目二/无关.md").path
+        drafts[siblingKey] = "相似前缀的草稿不能被改动"
+        settings.libraryWorkspaceDrafts = drafts
+        _ = request(type: "openDocument", payload: ["id": oldFile.path])
+        _ = request(type: "updateDraft", payload: ["text": "子目录新增草稿"])
+        _ = request(type: "updateDocument", payload: ["id": oldFile.path, "text": "源码未提交修改"])
+        bridge.pi.draft = "Pi 对话草稿"
+        bridge.pi.add(LibraryContext(text: "原始正文", fileURL: oldFile, date: Date()))
+        let conversation = bridge.pi.currentID
+        XCTAssertEqual(request(type: "renameEntry", payload: ["id": folder.path, "name": "新项目"])["ok"] as? Bool, true)
+        XCTAssertEqual(model.openedDocument, newFile)
+        XCTAssertEqual(model.documentText, "源码未提交修改")
+        XCTAssertEqual(model.draft, "子目录新增草稿")
+        XCTAssertEqual(settings.libraryWorkspaceDrafts[siblingKey], "相似前缀的草稿不能被改动")
+        XCTAssertEqual(bridge.pi.currentID, conversation)
+        XCTAssertEqual(bridge.pi.draft, "Pi 对话草稿")
+        XCTAssertEqual(bridge.pi.context.first?.fileURL, newFile)
+        bridge.pi.switchScope(to: root)
+        bridge.pi.switchScope(to: newFile.deletingLastPathComponent())
+        XCTAssertEqual(bridge.pi.currentID, conversation)
+        XCTAssertEqual(bridge.pi.draft, "Pi 对话草稿")
+    }
+
+    func testRenamedDefaultFileStaysDefaultWhenReopeningProject() throws {
+        let folder = root.appendingPathComponent("默认项目")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        _ = request(type: "navigate", payload: ["kind": "project", "id": folder.path])
+        let old = folder.appendingPathComponent("记录.md"), new = folder.appendingPathComponent("灵感.md")
+        XCTAssertEqual(FileManager.default.fileExists(atPath: old.path), false)
+        XCTAssertEqual(request(type: "renameEntry", payload: ["id": old.path, "name": "灵感"])["ok"] as? Bool, true)
+        XCTAssertEqual(model.openedDocument, new)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: new.path))
+        _ = request(type: "navigate", payload: ["kind": "all"])
+        _ = request(type: "navigate", payload: ["kind": "project", "id": folder.path])
+        XCTAssertEqual(model.openedDocument, new)
+        XCTAssertEqual(FileManager.default.fileExists(atPath: old.path), false)
+    }
+
+    func testRenameCollisionAndOutsideFolderAreRejected() throws {
+        let first = root.appendingPathComponent("甲.md"), second = root.appendingPathComponent("乙.md")
+        try "甲内容".write(to: first, atomically: true, encoding: .utf8)
+        try "乙内容".write(to: second, atomically: true, encoding: .utf8)
+        XCTAssertEqual(request(type: "renameEntry", payload: ["id": first.path, "name": "乙.md"])["ok"] as? Bool, false)
+        XCTAssertEqual(try String(contentsOf: first, encoding: .utf8), "甲内容")
+        XCTAssertEqual(try String(contentsOf: second, encoding: .utf8), "乙内容")
+        XCTAssertEqual(request(type: "renameEntry", payload: ["id": root.path, "name": "重命名笔记库"])["ok"] as? Bool, false)
+        let outside = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: outside) }
+        let link = root.appendingPathComponent("外部目录")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: outside)
+        XCTAssertEqual(request(type: "createDocument", payload: ["parentID": link.path, "name": "越界"])["ok"] as? Bool, false)
+        XCTAssertEqual(FileManager.default.fileExists(atPath: outside.appendingPathComponent("越界.md").path), false)
     }
 }

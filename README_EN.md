@@ -50,6 +50,7 @@ Any App  ──hotkey──▶  Trace Panel  ──⌘Enter──▶  Local .md 
 - **Shared local files** — The feed reads the daily folder and configured topic files, recognizes existing categories and entry styles, and refreshes after external edits
 - **Pin mode** — Panel stays open after save for rapid-fire capture
 - **Native capture + React workspace** — SwiftUI/AppKit handles menu-bar capture and system integration; the main window uses the system WKWebView with bundled React, Base UI and CodeMirror assets. No Electron or local server is required
+- **File-tree management** — Right-click folders to create documents or subfolders and rename entries; right-click files or press `F2` on a focused entry to rename. The project header `+` creates at the current location. Documents get a `.md` extension automatically; renames preserve drafts and update save paths without overwriting existing targets
 - **Local reading and search** — Capture, browsing, and search work offline. The AI assistant is optional
 
 Double-click a record body to edit it. File selection opens a readable document/record view; use the explicit source-editing action for the complete Markdown editor. Ordinary prose stays intact instead of becoming artificially dated records. Capture drafts and source-editing drafts are kept separately, and external file changes block stale writes. Panel toggles live in the native window toolbar.

@@ -11,6 +11,8 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
     private let onSettings: () -> Void
     private var subscriptions = Set<AnyCancellable>()
     private var savedRequests: [String] = []
+    private var entryReceipts: [String: String] = [:]
+    private var entryReceiptOrder: [String] = []
     private var pageSize = 50
     private var revision = 0
     private var draftSequences: [String: Int] = [:]
@@ -57,7 +59,24 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
     func handle(type: String, payload: [String: Any] = [:]) -> [String: Any] {
         do {
             pi.switchScope(to: model.workingDirectory)
-            let routeMutations: Set<String> = ["updateDraft", "createRecord", "editRecord", "updateRecordDraft", "updateDocument", "saveDocument", "setDocumentView", "sendPi", "updatePiDraft", "addContext"]
+            let entryActions: Set<String> = ["createDocument", "createFolder", "renameEntry"]
+            var entryRequestID: String?
+            var entryFingerprint: String?
+            if entryActions.contains(type) {
+                let id = try string("requestID", in: payload)
+                guard !id.isEmpty, id.count <= 128 else { throw WorkspaceError.message("请求标识无效。") }
+                let fields: [String] = [model.rootDirectoryID, type,
+                                        payload["parentID"] as? String ?? "",
+                                        payload["id"] as? String ?? "",
+                                        payload["name"] as? String ?? ""]
+                let fingerprint = fields.map { String($0.utf8.count) + ":" + $0 }.joined()
+                if let saved = entryReceipts[id] {
+                    guard saved == fingerprint else { throw WorkspaceError.message("请求标识已用于另一个操作，请重新打开窗口。") }
+                    return ["ok": true, "state": snapshot()]
+                }
+                entryRequestID = id; entryFingerprint = fingerprint
+            }
+            let routeMutations: Set<String> = ["updateDraft", "createRecord", "editRecord", "updateRecordDraft", "updateDocument", "saveDocument", "setDocumentView", "sendPi", "updatePiDraft", "addContext", "createDocument", "createFolder", "renameEntry"]
             if routeMutations.contains(type) {
                 guard payload["routeID"] as? String == currentRouteID,
                       payload["scopeID"] as? String == model.workingDirectory.path else {
@@ -125,7 +144,7 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
                 settings.libraryWorkspaceDrafts = drafts
             case "openDocument":
                 let url = try file(try string("id", in: payload))
-                model.openDocument(url, allowingMissing: url.lastPathComponent == "记录.md")
+                model.openDocument(url, allowingMissing: url == model.defaultDocumentURL(in: url.deletingLastPathComponent()))
                 guard model.openedDocument == url else { throw WorkspaceError.message(model.saveError ?? "无法打开文档。") }
                 pi.switchScope(to: model.workingDirectory)
             case "setDocumentView":
@@ -168,6 +187,17 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
                     pi.switchScope(to: model.workingDirectory)
                 }
             case "settings": onSettings()
+            case "createDocument":
+                _ = try model.createDocument(parentID: string("parentID", in: payload), name: string("name", in: payload))
+                pi.switchScope(to: model.workingDirectory)
+            case "createFolder":
+                _ = try model.createFolder(parentID: string("parentID", in: payload), name: string("name", in: payload))
+            case "renameEntry":
+                let plan = try model.entryRenamePlan(id: string("id", in: payload), name: string("name", in: payload))
+                let scopes = model.scopeDirectories
+                try pi.validateEntryRelocation(from: plan.old, to: plan.new, scopeDirectories: scopes)
+                try model.renameEntry(plan)
+                pi.relocateEntry(from: plan.old, to: plan.new, scopeDirectories: scopes)
             case "createProject":
                 let name = try string("name", in: payload).trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !name.isEmpty, name != ".", name != "..", !name.hasPrefix("."), !name.contains("/"), !name.contains(":"), !name.contains("\\") else { throw WorkspaceError.message("请输入有效的项目名称。") }
@@ -212,6 +242,13 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
                 if let value = payload["piVisible"] as? Bool { defaults.set(value, forKey: "trace.libraryPiVisible") }
             default: throw WorkspaceError.message("这个操作暂不可用。")
             }
+            if let id = entryRequestID, let fingerprint = entryFingerprint {
+                entryReceipts[id] = fingerprint
+                entryReceiptOrder.append(id)
+                if entryReceiptOrder.count > 200, let first = entryReceiptOrder.first {
+                    entryReceipts.removeValue(forKey: first); entryReceiptOrder.removeFirst()
+                }
+            }
             let state = snapshot()
             publish(state)
             return ["ok": true, "state": state]
@@ -250,6 +287,7 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
         }
         var state: [String: Any] = [
             "version": 1, "revision": revision, "workspaceName": model.workspaceName,
+            "rootDirectoryID": model.rootDirectoryID, "managementParentID": model.managementParentID,
             "hasLibrary": settings.hasValidVaultPath, "route": route, "scopeID": model.workingDirectory.path,
             "query": model.query, "draft": model.draft, "records": records, "recordCount": model.filteredRecords.count,
             "documentBody": model.openedDocument != nil ? model.documentBody : "",
@@ -291,7 +329,7 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
 
     private func folder(_ value: LibraryFolder) -> [String: Any] {
         var files = value.files
-        let defaultFile = value.url.appendingPathComponent("记录.md")
+        let defaultFile = model.defaultDocumentURL(in: value.url)
         if model.openedDocument == defaultFile, !files.contains(defaultFile) { files.insert(defaultFile, at: 0) }
         return ["id": value.url.path, "name": value.name, "children": value.children.map(folder), "files": files.map(fileEntry)]
     }
@@ -314,12 +352,12 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
         return value
     }
     private func file(_ id: String) throws -> URL {
-        let url = URL(fileURLWithPath: id).standardizedFileURL
+        let url = URL(fileURLWithPath: id).standardizedFileURL.resolvingSymlinksInPath()
         guard settings.hasValidVaultPath, url.isInside(model.rootURL), url.pathExtension.lowercased() == "md" else { throw WorkspaceError.message("文件不在当前笔记库中。") }
         return url
     }
     private func directory(_ id: String) throws -> URL {
-        let url = URL(fileURLWithPath: id).standardizedFileURL
+        let url = URL(fileURLWithPath: id).standardizedFileURL.resolvingSymlinksInPath()
         var isDirectory: ObjCBool = false
         guard settings.hasValidVaultPath, url.isInside(model.rootURL), FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue else { throw WorkspaceError.message("项目不在当前笔记库中。") }
         return url

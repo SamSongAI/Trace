@@ -58,6 +58,8 @@ final class LibraryPiModel: ObservableObject {
 
     func switchScope(to url: URL) {
         guard directory != url else { return }
+        if let directory,
+           directory.standardizedFileURL.resolvingSymlinksInPath() == url.standardizedFileURL.resolvingSymlinksInPath() { return }
         stop()
         directory = url
         restoring = true
@@ -68,6 +70,80 @@ final class LibraryPiModel: ObservableObject {
         if let current = conversations.first(where: { $0.id == archive?.currentID }) ?? conversations.first {
             restore(current)
         } else { newConversation() }
+    }
+
+    /// Preflight archive destinations before the filesystem rename commits.
+    func validateEntryRelocation(from old: URL, to new: URL, scopeDirectories: [URL]) throws {
+        var destinations: [URL: URL] = [:]
+        for scope in scopeDirectories where scope.isInside(old) {
+            let destination = LibraryEntryManager.relocated(scope, from: old, to: new)
+            let sourceArchive = archiveURL(for: scope), targetArchive = archiveURL(for: destination)
+            guard sourceArchive != targetArchive, FileManager.default.fileExists(atPath: sourceArchive.path) else { continue }
+            if FileManager.default.fileExists(atPath: targetArchive.path), sourceArchive != targetArchive {
+                throw PiRelocationError.historyExists
+            }
+            if let previous = destinations[targetArchive], previous != sourceArchive { throw PiRelocationError.historyExists }
+            destinations[targetArchive] = sourceArchive
+        }
+    }
+
+    /// Preserve conversation IDs and pending text while updating application-owned source links.
+    /// Historical Pi .jsonl transcripts remain intact; no prompt history is rewritten.
+    func relocateEntry(from old: URL, to new: URL, scopeDirectories: [URL]) {
+        let movedDirectory = directory.map { LibraryEntryManager.relocated($0, from: old, to: new) }
+        if isRunning { stop() }
+        persist()
+        var archiveMoves: [URL: URL] = [:]
+        for scope in scopeDirectories where scope.isInside(old) {
+            archiveMoves[archiveURL(for: scope)] = archiveURL(for: LibraryEntryManager.relocated(scope, from: old, to: new))
+        }
+        func relocated(_ context: LibraryContext) -> LibraryContext {
+            LibraryContext(id: context.id, text: context.text,
+                fileURL: LibraryEntryManager.relocated(context.fileURL, from: old, to: new), date: context.date)
+        }
+        func remapped(_ conversation: Conversation) -> Conversation {
+            var result = conversation
+            result.context = result.context.map(relocated)
+            result.messages = result.messages.map { message in
+                var result = message
+                result.context = result.context.map(relocated)
+                return result
+            }
+            return result
+        }
+        var failed = false
+        let archives = (try? FileManager.default.contentsOfDirectory(at: storage,
+            includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+        for source in archives where source.pathExtension == "json" {
+            do {
+                let data = try Data(contentsOf: source)
+                let archive: Archive
+                if let decoded = try? JSONDecoder().decode(Archive.self, from: data) { archive = decoded }
+                else if let legacy = try? JSONDecoder().decode([Conversation].self, from: data) { archive = Archive(currentID: legacy.first?.id, conversations: legacy) }
+                else { continue }
+                let updated = try JSONEncoder().encode(Archive(currentID: archive.currentID, conversations: archive.conversations.map(remapped)))
+                if let target = archiveMoves[source], target != source {
+                    // Exclusive creation protects a distinct project's previous history.
+                    try updated.write(to: target, options: .withoutOverwriting)
+                    try FileManager.default.removeItem(at: source)
+                } else { try updated.write(to: source, options: .atomic) }
+            } catch { failed = true }
+        }
+        restoring = true
+        conversations = conversations.map(remapped)
+        context = context.map(relocated)
+        messages = messages.map { message in
+            var result = message; result.context = result.context.map(relocated); return result
+        }
+        if let movedDirectory { directory = movedDirectory }
+        restoring = false
+        persist()
+        if failed { error = "文件已重命名，部分 Pi 历史未能迁移，原历史文件仍保留。" }
+    }
+
+    private func archiveURL(for directory: URL) -> URL {
+        let key = SHA256.hash(data: Data(directory.path.utf8)).map { String(format: "%02x", $0) }.joined()
+        return storage.appendingPathComponent(key + ".json")
     }
 
     func newConversation() {
@@ -223,4 +299,9 @@ final class LibraryPiModel: ObservableObject {
         if let terminationObserver { NotificationCenter.default.removeObserver(terminationObserver) }
         if process?.isRunning == true { process?.terminate() }
     }
+}
+
+private enum PiRelocationError: LocalizedError {
+    case historyExists
+    var errorDescription: String? { "这个名称已有另一份 Pi 历史记录。为避免覆盖，请换一个名称。" }
 }

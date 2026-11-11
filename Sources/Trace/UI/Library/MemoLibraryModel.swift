@@ -74,6 +74,7 @@ final class MemoLibraryModel: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     private var timer: Timer?
     private var needsReload = false
+    private var catalogGeneration = 0
     var isVisible = false
 
     init(settings: AppSettings) {
@@ -119,13 +120,14 @@ final class MemoLibraryModel: ObservableObject {
         }
         isLoading = true
         let configuration = MemoLibraryConfiguration(settings: settings)
+        let generation = catalogGeneration
         queue.async { [weak self] in
             guard let self else { return }
             let snapshot = self.scanner.scan(configuration)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.isLoading = false
-                if configuration == MemoLibraryConfiguration(settings: self.settings), self.settings.hasValidVaultPath {
+                if generation == self.catalogGeneration, configuration == MemoLibraryConfiguration(settings: self.settings), self.settings.hasValidVaultPath {
                     if self.folders != snapshot.folders { self.folders = snapshot.folders }
                     if self.documents != snapshot.documents { self.documents = snapshot.documents }
                     self.documentSearchIndex = snapshot.documentSearchIndex
@@ -286,7 +288,7 @@ final class MemoLibraryModel: ObservableObject {
 
     func navigate(to filter: MemoFilter) {
         if case .project(let directory) = filter {
-            let target = directory.appendingPathComponent("记录.md")
+            let target = defaultDocumentURL(in: directory)
             openDocument(target, allowingMissing: true)
             if openedDocument == target {
                 isChangingLibrary = true
@@ -326,11 +328,12 @@ final class MemoLibraryModel: ObservableObject {
         return folders.compactMap { $0.containing(selectedRecord.fileURL) }.first?.url == folder.url
     }
 
-    func openDocument(_ url: URL, discardingDraft: Bool = false, allowingMissing: Bool = false) {
+    func openDocument(_ sourceURL: URL, discardingDraft: Bool = false, allowingMissing: Bool = false) {
+        let url = sourceURL.standardizedFileURL.resolvingSymlinksInPath()
         do {
             guard url.isInside(rootURL), url.pathExtension.lowercased() == "md" else { throw LibraryEditError.unsupported }
             let exists = FileManager.default.fileExists(atPath: url.path)
-            guard exists || (allowingMissing && url.lastPathComponent == "记录.md" && FileManager.default.fileExists(atPath: url.deletingLastPathComponent().path)) else { throw CocoaError(.fileReadNoSuchFile) }
+            guard exists || (allowingMissing && url == defaultDocumentURL(in: url.deletingLastPathComponent()) && FileManager.default.fileExists(atPath: url.deletingLastPathComponent().path)) else { throw CocoaError(.fileReadNoSuchFile) }
             let text = exists ? try String(contentsOf: url, encoding: .utf8) : ""
             persistCurrentCaptureDraft()
             if discardingDraft {
@@ -341,7 +344,7 @@ final class MemoLibraryModel: ObservableObject {
             }
             var drafts = settings.libraryWorkspaceDrafts
             let captureKey = documentCaptureKey(url)
-            if url.lastPathComponent == "记录.md", drafts[captureKey] == nil,
+            if url == defaultDocumentURL(in: url.deletingLastPathComponent()), drafts[captureKey] == nil,
                let legacy = drafts.removeValue(forKey: draftRoot + "|" + url.deletingLastPathComponent().path) {
                 drafts[captureKey] = legacy
                 settings.libraryWorkspaceDrafts = drafts
@@ -378,7 +381,11 @@ final class MemoLibraryModel: ObservableObject {
     }
 
     private func updateDocumentProjection(_ text: String, at url: URL) {
-        let kind: MemoFileKind = url.isInside(inboxURL) ? .daily : .thread(url.deletingPathExtension().lastPathComponent)
+        let configuration = MemoLibraryConfiguration(settings: settings)
+        let kind: MemoFileKind
+        if url.isInside(inboxURL) { kind = .daily }
+        else if let thread = configuration.threads.first(where: { $0.url.standardizedFileURL.resolvingSymlinksInPath() == url }) { kind = .thread(thread.name) }
+        else { kind = .thread(url.deletingPathExtension().lastPathComponent) }
         let projection = MarkdownMemoReader().projection(in: text, fileURL: url, kind: kind,
             fallbackDate: .distantPast, sectionTitles: Set(settings.sectionTitles + NoteSection.defaultTitles + NoteSection.legacyDefaultTitles))
         documentRecords = projection.records.sorted { $0.date == $1.date ? $0.sourceOrder < $1.sourceOrder : $0.date > $1.date }
@@ -455,17 +462,194 @@ final class MemoLibraryModel: ObservableObject {
         } catch { saveError = error.localizedDescription; return false }
     }
 
+    var rootDirectoryID: String { rootURL.standardizedFileURL.resolvingSymlinksInPath().path }
+
+    var managementParentID: String {
+        let parent = openedDocument?.deletingLastPathComponent() ?? (selectionProject ?? rootURL)
+        return parent.isInside(inboxURL) ? rootDirectoryID : parent.standardizedFileURL.resolvingSymlinksInPath().path
+    }
+
+    private var selectionProject: URL? { if case .project(let url) = selection { return url }; return nil }
+
+    func defaultDocumentURL(in directory: URL) -> URL {
+        let directory = directory.standardizedFileURL.resolvingSymlinksInPath()
+        let value = settings.libraryProjectDefaults[directory.path] ?? "记录.md"
+        let name = (try? LibraryEntryManager.name(value, document: true)) ?? "记录.md"
+        return directory.appendingPathComponent(name)
+    }
+
+    /// Include configured-root aliases so previously stored Pi scopes are not silently orphaned.
+    var scopeDirectories: [URL] {
+        var result: Set<URL> = [rootURL, rootURL.standardizedFileURL.resolvingSymlinksInPath(), workingDirectory]
+        let canonical = rootURL.standardizedFileURL.resolvingSymlinksInPath()
+        func add(_ folder: LibraryFolder) {
+            result.insert(folder.url)
+            let suffix = folder.url.path.dropFirst(canonical.path.count)
+            result.insert(URL(fileURLWithPath: rootURL.path + suffix, isDirectory: true))
+            folder.children.forEach(add)
+        }
+        folders.forEach(add)
+        return Array(result)
+    }
+
+    @discardableResult
+    func createDocument(parentID: String, name: String) throws -> URL {
+        let parent = try managedParent(parentID)
+        let url = parent.appendingPathComponent(try LibraryEntryManager.name(name, document: true))
+        guard !url.isInside(inboxURL) else { throw EntryError.dailyManaged }
+        let created = try LibraryEntryManager.createDocument(parentID: parent.path, name: name, root: rootURL)
+        catalogDidChange()
+        expandedFolders.insert(parent)
+        openDocument(created)
+        guard openedDocument == created else { throw EntryError.missing }
+        return created
+    }
+
+    @discardableResult
+    func createFolder(parentID: String, name: String) throws -> URL {
+        let parent = try managedParent(parentID)
+        let target = parent.appendingPathComponent(try LibraryEntryManager.name(name, document: false), isDirectory: true)
+        guard !target.isInside(inboxURL) else { throw EntryError.dailyManaged }
+        let created = try LibraryEntryManager.createFolder(parentID: parent.path, name: name, root: rootURL)
+        expandedFolders.formUnion([parent, created])
+        catalogDidChange()
+        return created
+    }
+
+    func entryRenamePlan(id: String, name: String) throws -> LibraryEntryManager.RenamePlan {
+        let virtual = openedDocument.flatMap { url in
+            !documentDiskExists && url == defaultDocumentURL(in: url.deletingLastPathComponent()) ? url : nil
+        }
+        let plan = try LibraryEntryManager.renamePlan(id: id, name: name, root: rootURL, virtualDefault: virtual)
+        guard !plan.old.isInside(inboxURL), !inboxURL.isInside(plan.old) else { throw EntryError.dailyManaged }
+        return plan
+    }
+
+    func renameEntry(_ plan: LibraryEntryManager.RenamePlan) throws {
+        persistCurrentCaptureDraft()
+        let oldRecords = records + documentRecords
+        var defaults = settings.libraryProjectDefaults
+        let wasDefault = !plan.isDirectory && defaultDocumentURL(in: plan.old.deletingLastPathComponent()) == plan.old
+        var movedDefaults: [String: String] = [:]
+        for (key, value) in defaults {
+            movedDefaults[LibraryEntryManager.relocated(URL(fileURLWithPath: key), from: plan.old, to: plan.new).path] = value
+        }
+        defaults = movedDefaults
+        if wasDefault { defaults[plan.new.deletingLastPathComponent().path] = plan.new.lastPathComponent }
+
+        // Plan all draft paths before touching disk; a stale target draft must never be overwritten.
+        let oldDrafts = settings.libraryWorkspaceDrafts
+        var relocatedDrafts: [String: String] = [:]
+        for (key, value) in oldDrafts {
+            let target = relocatedDraftKey(key, from: plan.old, to: plan.new)
+            if let previous = relocatedDrafts[target], previous != value { throw EntryError.draftExists }
+            relocatedDrafts[target] = value
+        }
+        // Forecast the thread routes and record identities before committing any filesystem changes.
+        var threads = settings.threadConfigs
+        let oldConfiguration = MemoLibraryConfiguration(settings: settings)
+        for index in threads.indices {
+            let original = threads[index].targetFile
+            let target = original.hasPrefix("/") ? URL(fileURLWithPath: original) : rootURL.appendingPathComponent(original)
+            let moved = LibraryEntryManager.relocated(target, from: plan.old, to: plan.new)
+            if moved != target {
+                if original.hasPrefix("/") { threads[index].targetFile = moved.path }
+                else { threads[index].targetFile = String(moved.path.dropFirst(rootDirectoryID.count + 1)) }
+            }
+        }
+        func kind(_ target: URL) -> MemoFileKind {
+            if target.isInside(inboxURL) { return .daily }
+            if let thread = oldConfiguration.threads.first(where: {
+                LibraryEntryManager.relocated($0.url, from: plan.old, to: plan.new).standardizedFileURL.resolvingSymlinksInPath() == target
+            }) { return .thread(thread.name) }
+            return .thread(target.deletingPathExtension().lastPathComponent)
+        }
+        var projections: [URL: [MemoRecord]] = [:]
+        for source in Set(oldRecords.map(\.fileURL)) where source.isInside(plan.old) {
+            let target = LibraryEntryManager.relocated(source, from: plan.old, to: plan.new)
+            if let text = try? String(contentsOf: source, encoding: .utf8) {
+                projections[target] = MarkdownMemoReader().projection(in: text, fileURL: target, kind: kind(target), fallbackDate: .distantPast,
+                    sectionTitles: oldConfiguration.sectionTitles).records
+            }
+        }
+        for record in oldRecords where record.fileURL.isInside(plan.old) {
+            let target = LibraryEntryManager.relocated(record.fileURL, from: plan.old, to: plan.new)
+            if let replacement = projections[target]?.first(where: { $0.sourceOrder == record.sourceOrder && $0.date == record.date && $0.text == record.text }),
+               let value = oldDrafts["edit|" + record.id] {
+                let targetKey = "edit|" + replacement.id
+                if let previous = relocatedDrafts[targetKey], previous != value { throw EntryError.draftExists }
+                relocatedDrafts.removeValue(forKey: relocatedDraftKey("edit|" + record.id, from: plan.old, to: plan.new))
+                relocatedDrafts[targetKey] = value
+            }
+        }
+        try LibraryEntryManager.apply(plan)
+        settings.libraryProjectDefaults = defaults
+        settings.threadConfigs = threads
+        settings.libraryWorkspaceDrafts = relocatedDrafts
+        let oldSelected = selectedRecord
+        isChangingLibrary = true
+        if let url = openedDocument, url.isInside(plan.old) {
+            openedDocument = LibraryEntryManager.relocated(url, from: plan.old, to: plan.new)
+            if plan.wasVirtual { documentDiskExists = true; documentSnapshotExists = true }
+        }
+        if case .project(let directory) = selection, directory.isInside(plan.old) {
+            selection = .project(LibraryEntryManager.relocated(directory, from: plan.old, to: plan.new))
+        }
+        expandedFolders = Set(expandedFolders.map { LibraryEntryManager.relocated($0, from: plan.old, to: plan.new) })
+        isChangingLibrary = false
+        var updatedRecords = records.filter { !$0.fileURL.isInside(plan.old) }
+        for projection in projections.values { updatedRecords += projection }
+        records = updatedRecords.sorted { $0.date == $1.date ? $0.sourceOrder < $1.sourceOrder : $0.date > $1.date }
+        if let url = openedDocument { updateDocumentProjection(documentDiskSnapshot, at: url) }
+        if let oldSelected, oldSelected.fileURL.isInside(plan.old) {
+            let target = LibraryEntryManager.relocated(oldSelected.fileURL, from: plan.old, to: plan.new)
+            selectedRecord = (documentRecords + records).first { $0.fileURL == target && $0.sourceOrder == oldSelected.sourceOrder && $0.text == oldSelected.text }
+        }
+        documentSearchIndex = documentSearchIndex.reduce(into: [:]) { result, entry in
+            let target = LibraryEntryManager.relocated(entry.key, from: plan.old, to: plan.new)
+            let text = (try? String(contentsOf: target, encoding: .utf8)) ?? ""
+            result[target] = MemoRecord.normalized(target.lastPathComponent + "\n" + text)
+        }
+        saveError = nil
+        updateFilter()
+        catalogDidChange()
+    }
+
+    private func relocatedDraftKey(_ key: String, from old: URL, to new: URL) -> String {
+        // Only path-bearing suffixes are remapped; sibling names with a shared prefix are unaffected.
+        let roots = [draftRoot + "|", "capture|" + draftRoot + "|", "document-base|", "edit|", ""]
+        let canonicalRoot = rootURL.standardizedFileURL.resolvingSymlinksInPath()
+        let oldAlias = rootURL.path + old.path.dropFirst(canonicalRoot.path.count)
+        for prefix in roots where key.hasPrefix(prefix) {
+            let suffix = String(key.dropFirst(prefix.count))
+            for source in [old.path, oldAlias] {
+                if suffix == source || suffix.hasPrefix(source + "/") || (prefix == "edit|" && suffix.hasPrefix(source + "#")) {
+                    return prefix + new.path + suffix.dropFirst(source.count)
+                }
+            }
+        }
+        return key
+    }
+
+    private func managedParent(_ id: String) throws -> URL {
+        guard settings.hasValidVaultPath else { throw EntryError.invalidLocation }
+        let parent = try LibraryEntryManager.parent(id, root: rootURL)
+        guard !parent.isInside(inboxURL) else { throw EntryError.dailyManaged }
+        return parent
+    }
+
+    private func catalogDidChange() {
+        catalogGeneration += 1
+        let catalog = LibraryWorkspace.folders(at: rootURL, excluding: inboxURL)
+        folders = catalog.folders; documents = catalog.files
+        if isLoading { needsReload = true } else { reload() }
+    }
+
     func createProject(name: String) {
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, name != ".", name != "..", !name.hasPrefix("."), !name.contains("/"), !name.contains(":"), !name.contains("\\"), settings.hasValidVaultPath else { return }
-        let url = rootURL.appendingPathComponent(name, isDirectory: true).standardizedFileURL.resolvingSymlinksInPath()
         do {
-            guard !FileManager.default.fileExists(atPath: url.path) else { throw CocoaError(.fileWriteFileExists) }
-            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
-            expandedFolders.insert(url)
+            let url = try createFolder(parentID: rootDirectoryID, name: name)
             navigate(to: .project(url))
-            reload()
-        } catch { saveError = "创建项目失败：\(error.localizedDescription)" }
+        } catch { saveError = error.localizedDescription }
     }
 }
 
