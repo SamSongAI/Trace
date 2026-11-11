@@ -25,10 +25,14 @@ final class LibraryPiModel: ObservableObject {
         var draft = ""
         var context: [LibraryContext] = []
     }
+    private struct Archive: Codable {
+        let currentID: UUID?
+        let conversations: [Conversation]
+    }
     @Published var conversations: [Conversation] = []
     @Published var currentID: UUID?
-    @Published var draft = "" { didSet { persist() } }
-    @Published var context: [LibraryContext] = [] { didSet { persist() } }
+    @Published var draft = "" { didSet { schedulePersist() } }
+    @Published var context: [LibraryContext] = [] { didSet { schedulePersist() } }
     @Published var messages: [LibraryPiMessage] = []
     @Published var isRunning = false
     @Published var error: String?
@@ -37,8 +41,15 @@ final class LibraryPiModel: ObservableObject {
     private var process: Process?
     private var requestID: UUID?
     private var restoring = false
-    private var storage: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Trace/LibraryPi", isDirectory: true)
+    private let storage: URL
+    private var pendingSave: DispatchWorkItem?
+    private var terminationObserver: NSObjectProtocol?
+
+    init(storageDirectory: URL? = nil) {
+        storage = storageDirectory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Trace/LibraryPi", isDirectory: true)
+        terminationObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.persist()
+        }
     }
     private var scopeKey: String {
         SHA256.hash(data: Data((directory?.path ?? "").utf8)).map { String(format: "%02x", $0) }.joined()
@@ -48,16 +59,19 @@ final class LibraryPiModel: ObservableObject {
     func switchScope(to url: URL) {
         guard directory != url else { return }
         stop()
-        persist()
         directory = url
         restoring = true
-        conversations = (try? JSONDecoder().decode([Conversation].self, from: Data(contentsOf: archiveURL))) ?? []
+        let data = try? Data(contentsOf: archiveURL)
+        let archive = data.flatMap { try? JSONDecoder().decode(Archive.self, from: $0) }
+        conversations = archive?.conversations ?? data.flatMap { try? JSONDecoder().decode([Conversation].self, from: $0) } ?? []
         restoring = false
-        if let first = conversations.first { restore(first) } else { newConversation() }
+        if let current = conversations.first(where: { $0.id == archive?.currentID }) ?? conversations.first {
+            restore(current)
+        } else { newConversation() }
     }
 
     func newConversation() {
-        stop(); persist()
+        stop()
         let conversation = Conversation()
         conversations.insert(conversation, at: 0)
         restore(conversation)
@@ -67,7 +81,9 @@ final class LibraryPiModel: ObservableObject {
     func selectConversation(_ id: UUID) {
         guard id != currentID else { return }
         guard let conversation = conversations.first(where: { $0.id == id }) else { return }
-        stop(); persist(); restore(conversation)
+        stop()
+        restore(conversation)
+        persist()
     }
 
     private func restore(_ conversation: Conversation) {
@@ -182,15 +198,29 @@ final class LibraryPiModel: ObservableObject {
     }
 
     private func persist() {
+        pendingSave?.cancel()
+        pendingSave = nil
         guard !restoring, directory != nil, let currentID,
               let index = conversations.firstIndex(where: { $0.id == currentID }) else { return }
         conversations[index].messages = messages; conversations[index].draft = draft; conversations[index].context = context
         if let first = messages.first(where: { $0.role == "user" }) { conversations[index].title = String(first.text.prefix(24)) }
         do {
             try FileManager.default.createDirectory(at: storage, withIntermediateDirectories: true)
-            try JSONEncoder().encode(conversations).write(to: archiveURL, options: .atomic)
+            try JSONEncoder().encode(Archive(currentID: currentID, conversations: conversations)).write(to: archiveURL, options: .atomic)
         } catch { self.error = "对话草稿未能保存：\(error.localizedDescription)" }
     }
 
-    deinit { if process?.isRunning == true { process?.terminate() } }
+    private func schedulePersist() {
+        guard !restoring, directory != nil else { return }
+        pendingSave?.cancel()
+        let save = DispatchWorkItem { [weak self] in self?.persist() }
+        pendingSave = save
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: save)
+    }
+
+    deinit {
+        persist()
+        if let terminationObserver { NotificationCenter.default.removeObserver(terminationObserver) }
+        if process?.isRunning == true { process?.terminate() }
+    }
 }

@@ -7,7 +7,7 @@ final class LibraryWindowController: NSWindowController, NSWindowDelegate, NSToo
     private var keyMonitor: Any?
     private var themeSubscription: AnyCancellable?
 
-    init(settings: AppSettings, model: MemoLibraryModel, onQuickCapture: @escaping () -> Void, onSettings: @escaping () -> Void) {
+    init(settings: AppSettings, model: MemoLibraryModel, onSettings: @escaping () -> Void) {
         self.model = model
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1080, height: 790),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
@@ -18,7 +18,7 @@ final class LibraryWindowController: NSWindowController, NSWindowDelegate, NSToo
         window.contentMinSize = NSSize(width: 860, height: 580)
         window.center()
         window.setFrameAutosaveName("Trace.LibraryWindow")
-        window.contentView = NSHostingView(rootView: MemoLibraryView(settings: settings, model: model, onQuickCapture: onQuickCapture, onSettings: onSettings))
+        window.contentView = NSHostingView(rootView: MemoLibraryView(settings: settings, model: model, onSettings: onSettings))
         super.init(window: window)
         window.delegate = self
         let toolbar = NSToolbar(identifier: "Trace.LibraryToolbar")

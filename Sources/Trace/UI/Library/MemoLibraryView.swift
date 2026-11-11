@@ -3,9 +3,12 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct MemoLibraryView: View {
+    private struct RecordSelection {
+        let recordID: String
+        let text: String
+    }
     @ObservedObject var settings: AppSettings
     @ObservedObject var model: MemoLibraryModel
-    let onQuickCapture: () -> Void
     let onSettings: () -> Void
     @StateObject private var pi = LibraryPiModel()
     @AppStorage("trace.librarySidebarVisible") private var sidebarVisible = true
@@ -18,7 +21,7 @@ struct MemoLibraryView: View {
     @State private var visibleLimit = 20
     @State private var editingRecord: MemoRecord?
     @State private var editText = ""
-    @State private var selection: LibraryContext?
+    @State private var selection: RecordSelection?
     @State private var tagsExpanded = false
     @State private var expandedContext: UUID?
     @State private var documentSelection = ""
@@ -269,8 +272,8 @@ struct MemoLibraryView: View {
                     onSelect: { model.selectRecord(record); editorFocused = false },
                     onSelection: { text in
                         relinquishEditors()
-                        if text.isEmpty { if selection?.fileURL == record.fileURL { selection = nil } }
-                        else { selection = LibraryContext(text: text, fileURL: record.fileURL, date: record.date) }
+                        if text.isEmpty { if selection?.recordID == record.id { selection = nil } }
+                        else { selection = RecordSelection(recordID: record.id, text: text) }
                     },
                     onContext: { addContext($0, from: record) },
                     onEdit: { beginEditing(record) }, onReveal: { model.openDocument(record.fileURL) })
@@ -281,7 +284,7 @@ struct MemoLibraryView: View {
             .contentShape(RoundedRectangle(cornerRadius: 12))
             .onTapGesture { model.selectRecord(record) }
             .overlay(alignment: .topTrailing) {
-                if let selection, selection.fileURL == record.fileURL, selection.date == record.date {
+                if let selection, selection.recordID == record.id {
                     HStack(spacing: 14) {
                         Button("复制") { copy(selection.text) }
                         Button("加入 Pi 上下文") { addContext(selection.text, from: record) }

@@ -46,7 +46,7 @@ struct MarkdownMemoReader {
             let occurrence = occurrences[key, default: 0]
             occurrences[key] = occurrence + 1
             result.append(MemoRecord(text: text, date: date, fileURL: fileURL,
-                                     sourceName: fileURL.lastPathComponent, tags: tags, occurrence: occurrence, sourceOrder: result.count,
+                                     tags: tags, occurrence: occurrence, sourceOrder: result.count,
                                      sourceBlock: sourceBlock, sourceSnapshot: markdown))
         }
 

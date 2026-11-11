@@ -128,7 +128,6 @@ final class AgentMemory {
     private func collectDirectoryStructure(at path: String, depth: Int, maxDepth: Int, into lines: inout [String]) {
         guard depth <= maxDepth else { return }
         let indent = String(repeating: "  ", count: depth)
-        let name = (path as NSString).lastPathComponent
 
         guard let contents = try? fileManager.contentsOfDirectory(atPath: path) else { return }
 

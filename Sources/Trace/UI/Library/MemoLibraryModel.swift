@@ -6,10 +6,7 @@ import Foundation
 final class MemoLibraryModel: ObservableObject {
     @Published private(set) var records: [MemoRecord] = []
     @Published private(set) var filteredRecords: [MemoRecord] = []
-    @Published private(set) var tagCounts: [String: Int] = [:]
     @Published private(set) var tagTree: [MemoTagNode] = []
-    @Published private(set) var untaggedCount = 0
-    @Published private(set) var fileCount = 0
     @Published private(set) var isLoading = false
     @Published private(set) var hasLoaded = false
     @Published private(set) var warning: String?
@@ -61,7 +58,6 @@ final class MemoLibraryModel: ObservableObject {
         didSet { settings.libraryDraftTag = draftTag }
     }
     @Published private(set) var isSaving = false
-    @Published var saveMessage: String?
     @Published var saveError: String?
     @Published private(set) var lastSavedURL: URL?
 
@@ -109,7 +105,7 @@ final class MemoLibraryModel: ObservableObject {
         if draftRoot != settings.vaultPath { resetLibrary() }
         if isLoading { needsReload = true; return }
         guard settings.hasValidVaultPath else {
-            records = []; filteredRecords = []; tagCounts = [:]; tagTree = []; untaggedCount = 0; fileCount = 0
+            records = []; filteredRecords = []; tagTree = []
             folders = []; documents = []; selectedRecord = nil; documentResults = []; documentSearchIndex = [:]
             hasLoaded = true
             return
@@ -128,12 +124,8 @@ final class MemoLibraryModel: ObservableObject {
                     self.documentSearchIndex = snapshot.documentSearchIndex
                     if self.records != snapshot.records {
                         self.records = snapshot.records
-                        self.tagCounts = snapshot.tagCounts
-                        self.tagTree = MemoTagNode.tree(counts: self.tagCounts)
-                        self.untaggedCount = snapshot.records.filter { $0.tags.isEmpty }.count
-                        self.updateFilter()
+                        self.tagTree = MemoTagNode.tree(counts: snapshot.tagCounts)
                     }
-                    if self.fileCount != snapshot.fileCount { self.fileCount = snapshot.fileCount }
                     let warning = snapshot.warnings.isEmpty ? nil : snapshot.warnings.joined(separator: "；")
                     if self.warning != warning { self.warning = warning }
                     if !self.hasLoaded { self.hasLoaded = true }
@@ -188,7 +180,6 @@ final class MemoLibraryModel: ObservableObject {
             }
             draftTag = selection.tag
             saveError = nil
-            saveMessage = "已保存到 \(destination.lastPathComponent)"
             NotificationCenter.default.post(name: .traceNotesChanged, object: nil)
             return true
         } catch {
@@ -214,19 +205,6 @@ final class MemoLibraryModel: ObservableObject {
             catch { saveError = "图片未保存：\(error.localizedDescription)" }
         }
         return results
-    }
-
-    var tagSuggestions: [String] {
-        guard let range = draft.range(of: #"(?:^|\s)#[\p{L}\p{N}_/-]*$"#, options: .regularExpression) else { return [] }
-        let prefix = String(draft[range]).trimmingCharacters(in: .whitespacesAndNewlines).dropFirst()
-        return tagCounts.keys.filter {
-            !$0.contains(where: \.isWhitespace) && MemoRecord.normalized($0).hasPrefix(MemoRecord.normalized(String(prefix)))
-        }.sorted().prefix(6).map { $0 }
-    }
-
-    func completeTag(_ tag: String) {
-        guard let range = draft.range(of: #"#[\p{L}\p{N}_/-]*$"#, options: .regularExpression) else { return }
-        draft.replaceSubrange(range, with: "#\(tag) ")
     }
 
     private func updateFilter() {
@@ -264,7 +242,7 @@ final class MemoLibraryModel: ObservableObject {
         draftTag = nil
         openedDocument = nil; documentConflict = false; selectedRecord = nil; expandedFolders = []
         folders = []; documents = []; records = []; filteredRecords = []; documentResults = []; documentSearchIndex = [:]
-        tagCounts = [:]; tagTree = []; untaggedCount = 0; fileCount = 0; warning = nil
+        tagTree = []; warning = nil
         query = ""; hasLoaded = false
         isChangingLibrary = false
     }
@@ -293,9 +271,15 @@ final class MemoLibraryModel: ObservableObject {
         return folders.compactMap { $0.containing(selectedRecord.fileURL) }.first?.url == folder.url
     }
 
-    func openDocument(_ url: URL) {
+    func openDocument(_ url: URL, discardingDraft: Bool = false) {
         do {
             let text = try String(contentsOf: url, encoding: .utf8)
+            if discardingDraft {
+                var drafts = settings.libraryWorkspaceDrafts
+                drafts.removeValue(forKey: url.path)
+                drafts.removeValue(forKey: documentBaselineKey(url))
+                settings.libraryWorkspaceDrafts = drafts
+            }
             selectedRecord = nil
             openedDocument = url
             let drafts = settings.libraryWorkspaceDrafts
@@ -333,11 +317,7 @@ final class MemoLibraryModel: ObservableObject {
 
     func discardDocumentDraft() {
         guard let url = openedDocument else { return }
-        var drafts = settings.libraryWorkspaceDrafts
-        drafts.removeValue(forKey: url.path)
-        drafts.removeValue(forKey: documentBaselineKey(url))
-        settings.libraryWorkspaceDrafts = drafts
-        openDocument(url)
+        openDocument(url, discardingDraft: true)
     }
 
     private func documentBaselineKey(_ url: URL) -> String { "document-base|" + url.path }

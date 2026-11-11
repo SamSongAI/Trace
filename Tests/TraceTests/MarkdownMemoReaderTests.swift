@@ -111,10 +111,11 @@ final class MarkdownMemoReaderTests: XCTestCase {
 
     func testSearchCombinesWordsAndParentTagFilterWithoutCountingARecordTwice() {
         let url = URL(fileURLWithPath: "/tmp/记录.md")
-        let memo = MemoRecord(text: "SwiftUI 中文输入体验", date: date, fileURL: url, sourceName: "记录.md", tags: ["产品/设计", "产品/研究"])
+        let memo = MemoRecord(text: "SwiftUI 中文输入体验", date: date, fileURL: url, tags: ["产品/设计", "产品/研究"])
         XCTAssertTrue(memo.matches(query: "swiftui 输入", filter: .tag("产品")))
         XCTAssertFalse(memo.matches(query: "SwiftUI 不存在", filter: .all))
         XCTAssertFalse(memo.matches(query: "", filter: .untagged))
+        XCTAssertTrue(memo.matches(query: "记录.md", filter: .all))
         let snapshot = MemoLibrarySnapshot(records: [memo])
         XCTAssertEqual(snapshot.tagCounts["产品"], 1)
         XCTAssertEqual(MemoTagNode.tree(counts: snapshot.tagCounts).first?.children.count, 2)
@@ -131,7 +132,6 @@ final class MarkdownMemoReaderTests: XCTestCase {
         let scanner = MemoLibraryScanner()
         let original = try Data(contentsOf: url)
         let before = scanner.scan(configuration)
-        XCTAssertEqual(before.fileCount, 1)
         XCTAssertEqual(before.records.count, 1)
         XCTAssertEqual(try Data(contentsOf: url), original)
         try writer.save(text: "另一条新记录", to: thread, now: date.addingTimeInterval(60))

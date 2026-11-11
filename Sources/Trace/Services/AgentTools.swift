@@ -485,7 +485,7 @@ struct RouteCaptureTool: AgentTool {
     }
 
     func execute(arguments: [String: Any]) throws -> String {
-        guard let content = arguments["content"] as? String else {
+        guard arguments["content"] is String else {
             return "Error: Missing 'content' parameter."
         }
 

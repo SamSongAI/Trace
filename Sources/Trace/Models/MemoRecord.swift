@@ -6,18 +6,16 @@ struct MemoRecord: Identifiable, Equatable {
     let text: String
     let date: Date
     let fileURL: URL
-    let sourceName: String
     let tags: [String]
     let searchText: String
     let sourceOrder: Int
     let sourceBlock: String?
     let sourceSnapshot: String?
 
-    init(text: String, date: Date, fileURL: URL, sourceName: String, tags: [String], occurrence: Int = 0, sourceOrder: Int = 0, sourceBlock: String? = nil, sourceSnapshot: String? = nil) {
+    init(text: String, date: Date, fileURL: URL, tags: [String], occurrence: Int = 0, sourceOrder: Int = 0, sourceBlock: String? = nil, sourceSnapshot: String? = nil) {
         self.text = text
         self.date = date
         self.fileURL = fileURL
-        self.sourceName = sourceName
         self.sourceOrder = sourceOrder
         self.sourceBlock = sourceBlock
         self.sourceSnapshot = sourceSnapshot
@@ -25,7 +23,7 @@ struct MemoRecord: Identifiable, Equatable {
         let fingerprint = "\(date.timeIntervalSince1970)\n\(self.tags.joined(separator: "\n"))\n\(text)"
         let digest = SHA256.hash(data: Data(fingerprint.utf8)).map { String(format: "%02x", $0) }.joined()
         id = "\(fileURL.path)#\(digest)-\(occurrence)"
-        searchText = Self.normalized(([text, sourceName] + self.tags).joined(separator: "\n"))
+        searchText = Self.normalized(([text, fileURL.lastPathComponent] + self.tags).joined(separator: "\n"))
     }
 
     func matches(query: String, filter: MemoFilter) -> Bool {

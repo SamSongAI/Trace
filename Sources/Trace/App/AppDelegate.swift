@@ -61,7 +61,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelController.hide(restoreFocus: false)
         if libraryWindowController == nil {
             libraryWindowController = LibraryWindowController(settings: settings, model: libraryModel,
-                onQuickCapture: { [weak self] in self?.showCapturePanel() },
                 onSettings: { [weak self] in self?.openSettingsWindow() })
         }
         libraryWindowController?.present()

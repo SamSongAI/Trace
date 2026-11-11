@@ -37,7 +37,6 @@ struct MemoLibraryConfiguration: Equatable {
 
 struct MemoLibrarySnapshot {
     var records: [MemoRecord] = []
-    var fileCount = 0
     var warnings: [String] = []
     var folders: [LibraryFolder] = []
     var documents: [URL] = []
@@ -64,7 +63,7 @@ final class MemoLibraryScanner {
         let size: Int
         let kind: MemoFileKind
         let records: [MemoRecord]
-        let markdown: String
+        let searchText: String
     }
     private var cache: [URL: CachedFile] = [:]
     private var previousConfiguration: MemoLibraryConfiguration?
@@ -116,24 +115,23 @@ final class MemoLibraryScanner {
                 let size = (attributes[.size] as? NSNumber)?.intValue ?? 0
                 if let cached = cache[url], cached.modified == modified, cached.size == size, cached.kind == kind {
                     snapshot.records += cached.records
-                    if documentSources.contains(url) { snapshot.documentSearchIndex[url] = MemoRecord.normalized(url.lastPathComponent + "\n" + cached.markdown) }
+                    if documentSources.contains(url) { snapshot.documentSearchIndex[url] = cached.searchText }
                 } else {
                     let markdown = try String(contentsOf: url, encoding: .utf8)
-                    if documentSources.contains(url) { snapshot.documentSearchIndex[url] = MemoRecord.normalized(url.lastPathComponent + "\n" + markdown) }
+                    let searchText = documentSources.contains(url) ? MemoRecord.normalized(url.lastPathComponent + "\n" + markdown) : ""
+                    if documentSources.contains(url) { snapshot.documentSearchIndex[url] = searchText }
                     // Ordinary documents remain documents, not synthetic captures.
                     if documentSources.contains(url),
                        !configuration.threads.contains(where: { $0.url.standardizedFileURL.resolvingSymlinksInPath() == url }),
                        markdown.range(of: #"(?m)^## \d{4}-\d{2}-\d{2} \d{2}:\d{2}\s*$"#, options: .regularExpression) == nil {
-                        cache[url] = CachedFile(modified: modified, size: size, kind: kind, records: [], markdown: markdown)
-                        snapshot.fileCount += 1
+                        cache[url] = CachedFile(modified: modified, size: size, kind: kind, records: [], searchText: searchText)
                         continue
                     }
                     let date = fallbackDate(for: url, configuration: configuration) ?? modified
                     let records = MarkdownMemoReader().records(in: markdown, fileURL: url, kind: kind, fallbackDate: date, sectionTitles: configuration.sectionTitles)
-                    cache[url] = CachedFile(modified: modified, size: size, kind: kind, records: records, markdown: markdown)
+                    cache[url] = CachedFile(modified: modified, size: size, kind: kind, records: records, searchText: searchText)
                     snapshot.records += records
                 }
-                snapshot.fileCount += 1
             } catch {
                 snapshot.warnings.append("无法读取 \(url.lastPathComponent)")
                 cache[url] = nil

@@ -1,4 +1,5 @@
 import Combine
+import CryptoKit
 import XCTest
 @testable import Trace
 
@@ -48,11 +49,14 @@ final class LibraryWorkspaceTests: XCTestCase {
         let document = project.appendingPathComponent("产品方向.md")
         try "# 产品方向\n\n普通长文档，不是捕获记录。".write(to: document, atomically: true, encoding: .utf8)
         try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("别名"), withDestinationURL: project)
-        let snapshot = MemoLibraryScanner().scan(MemoLibraryConfiguration(settings: settings))
+        let scanner = MemoLibraryScanner()
+        let configuration = MemoLibraryConfiguration(settings: settings)
+        let snapshot = scanner.scan(configuration)
         XCTAssertEqual(snapshot.records.map(\.text), ["可识别记录"])
         XCTAssertEqual(snapshot.folders.map(\.name), ["项目"])
         XCTAssertTrue(snapshot.folders[0].files.contains(document))
         XCTAssertTrue(snapshot.documentSearchIndex[document]?.contains("普通长文档") == true)
+        XCTAssertEqual(scanner.scan(configuration).documentSearchIndex, snapshot.documentSearchIndex)
     }
 
     func testRecordSelectionRevealsOriginWithoutChangingAllRecordsFilter() throws {
@@ -76,7 +80,7 @@ final class LibraryWorkspaceTests: XCTestCase {
     }
 
     func testProjectFilterUsesPathComponentsNotSharedPrefixes() {
-        let record = MemoRecord(text: "内容", date: Date(), fileURL: root.appendingPathComponent("项目二/记录.md"), sourceName: "记录.md", tags: [])
+        let record = MemoRecord(text: "内容", date: Date(), fileURL: root.appendingPathComponent("项目二/记录.md"), tags: [])
         XCTAssertFalse(record.matches(query: "", filter: .project(root.appendingPathComponent("项目"))))
     }
 
@@ -147,6 +151,19 @@ final class LibraryWorkspaceTests: XCTestCase {
         XCTAssertEqual(records[0].date, record.date)
     }
 
+    func testFailedReloadKeepsThePersistedDocumentDraft() throws {
+        let url = root.appendingPathComponent("待恢复.md")
+        try "磁盘内容".write(to: url, atomically: true, encoding: .utf8)
+        let model = MemoLibraryModel(settings: settings)
+        model.openDocument(url)
+        model.documentText = "不能丢失的草稿"
+        try FileManager.default.removeItem(at: url)
+        model.discardDocumentDraft()
+        XCTAssertEqual(model.documentText, "不能丢失的草稿")
+        XCTAssertEqual(settings.libraryWorkspaceDrafts[url.path], "不能丢失的草稿")
+        XCTAssertNotNil(model.saveError)
+    }
+
     func testPiContextDeduplicatesOnlyIdenticalSourceAndText() {
         let model = LibraryPiModel()
         let url = root.appendingPathComponent("文档.md")
@@ -154,6 +171,45 @@ final class LibraryWorkspaceTests: XCTestCase {
         model.add(excerpt); model.add(excerpt)
         model.add(LibraryContext(text: "另一段", fileURL: url, date: Date()))
         XCTAssertEqual(model.context.count, 2)
+    }
+
+    func testPiRestoresSelectedConversationAndFlushesDraftsOnScopeSwitch() throws {
+        let storage = root.appendingPathComponent(".pi-history")
+        let project = root.appendingPathComponent("项目")
+        let other = root.appendingPathComponent("另一个项目")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        let model = LibraryPiModel(storageDirectory: storage)
+        model.switchScope(to: project)
+        let first = try XCTUnwrap(model.currentID)
+        model.draft = "第一段未发送草稿"
+        model.add(LibraryContext(text: "引用选段", fileURL: project.appendingPathComponent("文档.md"), date: Date()))
+        model.newConversation()
+        model.draft = "第二段未发送草稿"
+        model.selectConversation(first)
+        model.switchScope(to: other)
+        model.switchScope(to: project)
+        XCTAssertEqual(model.currentID, first)
+        XCTAssertEqual(model.draft, "第一段未发送草稿")
+        XCTAssertEqual(model.context.map(\.text), ["引用选段"])
+
+        let restored = LibraryPiModel(storageDirectory: storage)
+        restored.switchScope(to: project)
+        XCTAssertEqual(restored.currentID, first)
+        XCTAssertEqual(restored.draft, "第一段未发送草稿")
+    }
+
+    func testPiLoadsLegacyConversationArchive() throws {
+        let storage = root.appendingPathComponent(".legacy-pi-history")
+        try FileManager.default.createDirectory(at: storage, withIntermediateDirectories: true)
+        var conversation = LibraryPiModel.Conversation()
+        conversation.draft = "旧版本的未发送草稿"
+        let key = SHA256.hash(data: Data(root.path.utf8)).map { String(format: "%02x", $0) }.joined()
+        try JSONEncoder().encode([conversation]).write(to: storage.appendingPathComponent(key + ".json"))
+        let model = LibraryPiModel(storageDirectory: storage)
+        model.switchScope(to: root)
+        XCTAssertEqual(model.currentID, conversation.id)
+        XCTAssertEqual(model.draft, "旧版本的未发送草稿")
     }
 
     func testPiStreamUsesAuthoritativeFinalTextAndReportsProviderFailure() {
