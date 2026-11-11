@@ -39,6 +39,8 @@ export function App() {
   const [trashOpen, setTrashOpen] = useState(false);
   const [undoID, setUndoID] = useState<string | null>(null);
   const [expandedRecords, setExpandedRecords] = useState<Set<string>>(new Set());
+  const [scrollTarget, setScrollTarget] = useState<string | null>(null);
+  const [searchReturn, setSearchReturn] = useState<{ query: string; route: Route; top: number; limit: number } | null>(null);
   const [saved, setSaved] = useState(false);
   const [editing, setEditing] = useState<RecordItem | null>(null);
   const [editText, setEditText] = useState('');
@@ -145,7 +147,7 @@ export function App() {
       const flushed = await flushDraft();
       if (!flushed.ok) return;
       setError(null); setQuery('');
-      await invoke('navigate', route);
+      return await invoke('navigate', route);
     } finally { navigationRef.current = false; setNavigating(false); }
   };
 
@@ -208,6 +210,33 @@ export function App() {
     const reply = await transition('restoreRecord', { id });
     if (reply.ok) setUndoID(null);
   };
+  const locateRecord = async (record: RecordItem) => {
+    if (!snapshot) return;
+    const back = { query, route: snapshot.route, top: contentScroll.current?.scrollTop ?? 0, limit };
+    const reply = await transition('locateRecord', { id: record.id });
+    if (reply.ok) {
+      setSearchReturn(back); setQuery(''); setLimit(reply.state?.records.length ?? 40);
+      const id = reply.state?.selectedRecordID;
+      if (id) { setExpandedRecords(current => new Set(current).add(id)); setScrollTarget(id); }
+    }
+  };
+  const returnToSearch = async () => {
+    if (!searchReturn) return;
+    const back = searchReturn;
+    const navigation = back.route.kind === 'document' && back.route.id ? await openDocument(back.route.id) : await navigate(back.route);
+    if (!navigation?.ok) return;
+    const reply = await invoke('search', { query: back.query, limit: back.limit });
+    if (reply.ok) { setQuery(back.query); setLimit(back.limit); setSearchReturn(null); requestAnimationFrame(() => contentScroll.current?.scrollTo({ top: back.top })); }
+  };
+  useEffect(() => {
+    if (!scrollTarget) return;
+    const frame = requestAnimationFrame(() => {
+      const element = contentScroll.current?.querySelector(`[data-record-id="${CSS.escape(scrollTarget)}"]`);
+      if (element) { element.scrollIntoView({ block: 'center' }); setScrollTarget(null); }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [scrollTarget, snapshot, limit]);
+
   const setDocumentView = async (mode: 'records' | 'source') => {
     setSelection(null);
     const reply = await transition('setDocumentView', { mode });
@@ -389,6 +418,7 @@ export function App() {
         </div>
       </header>
       {undoID && <div className="undo-note" role="status">已删除记录<Button className="text-button" onClick={() => void restoreRecord(undoID)}>撤销</Button><IconButton label="关闭撤销提示" onClick={() => setUndoID(null)}><X size={14} /></IconButton></div>}
+      {searchReturn && !query && <Button className="text-button search-back" onClick={() => void returnToSearch()}><ArrowLeft size={14} />返回搜索</Button>}
       {shownError && <div className="error-banner" role="alert"><span>{shownError}</span><IconButton label="关闭提示" onClick={() => { setError(null); }}><X size={14} /></IconButton></div>}
       {!snapshot.hasLibrary ? <div className="empty-state"><FolderOpen size={26} /><p>选择一个文件夹，开始记录。</p><Button className="button primary" disabled={navigating} onClick={() => void transition('chooseLibrary')}>选择笔记库</Button></div> : isSource ? <div className="document-container" onMouseUp={() => {
         const text = documentEditor.current?.selection();
@@ -413,11 +443,11 @@ export function App() {
               <Editor key={`edit-${record.id}`} value={editText} onChange={text => { setEditText(text); void invoke('updateRecordDraft', { id: record.id, text }); }} onSubmit={() => void saveEdit()} label="修改记录" autofocus readOnly={navigating || saving} />
               <div className="edit-actions"><Button className="button secondary small" disabled={saving} onClick={() => { void invoke('updateRecordDraft', { id: record.id, text: record.text }); setEditing(null); }}>取消</Button><Button className="button primary small" disabled={saving || !editText.trim()} onClick={() => void saveEdit()}>保存修改</Button></div>
             </article> : <ContextMenu.Root key={record.id}>
-              <ContextMenu.Trigger render={<article />} className={`record-card ${snapshot.selectedRecordID === record.id ? 'selected' : ''}`} data-record-id={record.id} onClick={() => {
-                if (!window.getSelection()?.toString()) void invoke('selectRecord', { id: record.id });
+              <ContextMenu.Trigger render={<article />} className={`record-card ${snapshot.selectedRecordID === record.id ? 'selected' : ''}`} data-record-id={record.id} tabIndex={query ? 0 : undefined} role={query ? 'button' : undefined} aria-label={query ? `打开原记录：${record.text.slice(0, 60)}` : undefined} onKeyDown={event => { if (query && event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); void locateRecord(record); } }} onClick={() => {
+                if (!window.getSelection()?.toString()) { if (query) void locateRecord(record); else void invoke('selectRecord', { id: record.id }); }
               }} onMouseUp={event => { if (event.detail < 2) captureSelection(record.id); }}>
                 <time className="record-time">{record.timestamp}</time>
-                <div className={`markdown ${!query && !expandedRecords.has(record.id) && (record.text.length > 600 || record.text.split('\n').length > 10) ? 'record-collapsed' : ''}`} onDoubleClick={event => { if (!(event.target as Element).closest('a, button, input, textarea, [role="menuitem"]')) startEdit(record); }}><Markdown remarkPlugins={[remarkGfm]} components={{ a: ({ children, href }) => <a href={href} onClick={event => { event.stopPropagation(); }} target="_blank" rel="noreferrer">{children}</a> }}>{record.text}</Markdown></div>
+                <div className={`markdown ${!query && !expandedRecords.has(record.id) && (record.text.length > 600 || record.text.split('\n').length > 10) ? 'record-collapsed' : ''}`} onDoubleClick={event => { if (!query && !(event.target as Element).closest('a, button, input, textarea, [role="menuitem"]')) startEdit(record); }}>{query ? <SearchExcerpt text={record.text} query={query} /> : <Markdown remarkPlugins={[remarkGfm]} components={{ a: ({ children, href }) => <a href={href} onClick={event => { event.stopPropagation(); }} target="_blank" rel="noreferrer">{children}</a> }}>{record.text}</Markdown>}</div>
                 {!query && (record.text.length > 600 || record.text.split('\n').length > 10) && <Button className="text-button record-expand" onClick={event => { event.stopPropagation(); if (window.getSelection()?.toString()) return; if (expandedRecords.has(record.id)) { const card = event.currentTarget.closest('[data-record-id]'); if (card && card.getBoundingClientRect().top < 0) card.scrollIntoView({ block: 'start' }); } setExpandedRecords(current => { const next = new Set(current); if (next.has(record.id)) next.delete(record.id); else next.add(record.id); return next; }); }}>{expandedRecords.has(record.id) ? '收起' : '展开全文'}</Button>}
               </ContextMenu.Trigger>
               <ContextMenu.Portal><ContextMenu.Positioner className="menu-positioner"><ContextMenu.Popup className="menu-popup">
@@ -537,4 +567,15 @@ function makeRequestID(): string {
   bytes[6] = (bytes[6] & 0x0f) | 0x40; bytes[8] = (bytes[8] & 0x3f) | 0x80;
   const hex = Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+function SearchExcerpt({ text, query }: { text: string; query: string }) {
+  text = text.replace(/\s+/g, ' ');
+  const words = query.trim().split(/\s+/).filter(Boolean);
+  const first = Math.min(...words.map(word => text.toLocaleLowerCase().indexOf(word.toLocaleLowerCase())).filter(index => index >= 0));
+  const start = Number.isFinite(first) ? Math.max(0, first - 80) : 0;
+  const excerpt = text.slice(start, start + 220);
+  const escaped = words.map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const pattern = escaped.length ? new RegExp(`(${escaped.join('|')})`, 'gi') : null;
+  return <p className="search-excerpt">{start > 0 ? '…' : ''}{pattern ? excerpt.split(pattern).map((part, index) => words.some(word => word.toLocaleLowerCase() === part.toLocaleLowerCase()) ? <mark key={index}>{part}</mark> : part) : excerpt}{start + 220 < text.length ? '…' : ''}</p>;
 }

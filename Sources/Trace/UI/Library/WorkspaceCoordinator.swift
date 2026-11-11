@@ -118,7 +118,7 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
             case "search":
                 model.query = try string("query", in: payload)
                 if !model.query.isEmpty { model.setDocumentView("records") }
-                pageSize = 50
+                pageSize = max(50, min(payload["limit"] as? Int ?? 50, 10000))
             case "loadMore": pageSize += 50
             case "updateDraft": model.draft = try text(in: payload)
             case "createRecord":
@@ -136,6 +136,14 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
             case "deleteRecord": try model.deleteRecord(record(in: payload))
             case "restoreRecord": try model.restoreRecord(string("id", in: payload))
             case "loadTrash": _ = try RecordTrash.entries(root: model.rootURL)
+            case "locateRecord":
+                let selected = try record(in: payload)
+                model.openDocument(selected.fileURL)
+                guard model.openedDocument == selected.fileURL else { throw WorkspaceError.message("原文档无法打开。") }
+                if let target = model.documentRecords.first(where: { $0.sourceOrder == selected.sourceOrder && $0.text == selected.text }) {
+                    model.selectRecord(target)
+                    pageSize = max(pageSize, (model.documentRecords.firstIndex(of: target) ?? 0) + 1)
+                } else { throw WorkspaceError.message("记录已变化，请重新搜索。") }
             case "updateRecordDraft":
                 let record = try record(in: payload)
                 var drafts = settings.libraryWorkspaceDrafts

@@ -183,6 +183,31 @@ final class WorkspaceBridgeTests: XCTestCase {
         XCTAssertTrue(try String(contentsOf: file, encoding: .utf8).contains("待恢复"))
     }
 
+    func testSearchLocateIncludesTargetBeyondFirstPage() throws {
+        let file = root.appendingPathComponent("记录.md")
+        let text = (0..<90).map { "## 2026-11-12 09:00\n\n第\($0)条 搜索命中\n" }.joined(separator: "\n")
+        try text.write(to: file, atomically: true, encoding: .utf8)
+        _ = request(type: "openDocument", payload: ["id": file.path])
+        let loaded = expectation(description: "search index")
+        var fulfilled = false
+        let observation = model.$isLoading.dropFirst().sink { loading in
+            if !loading && !fulfilled { DispatchQueue.main.async { if !fulfilled { fulfilled = true; loaded.fulfill() } } }
+        }
+        model.reload()
+        wait(for: [loaded], timeout: 5)
+        observation.cancel()
+        _ = request(type: "search", payload: ["query": "第0条"])
+        let records = try XCTUnwrap(bridge.snapshot()["records"] as? [[String: Any]])
+        let id = try XCTUnwrap(records.first?["id"] as? String)
+        XCTAssertEqual(request(type: "locateRecord", payload: ["id": id])["ok"] as? Bool, true)
+        XCTAssertEqual(model.query, "")
+        XCTAssertEqual(model.selectedRecord?.text, "第0条 搜索命中")
+        let located = try XCTUnwrap(bridge.snapshot()["records"] as? [[String: Any]])
+        XCTAssertTrue(located.contains { $0["id"] as? String == model.selectedRecord?.id })
+        _ = request(type: "search", payload: ["query": "搜索命中", "limit": 90])
+        XCTAssertEqual((bridge.snapshot()["records"] as? [[String: Any]])?.count, 90)
+    }
+
     private var sequence = 0
 
     private func request(type: String, payload: [String: Any] = [:]) -> [String: Any] {
