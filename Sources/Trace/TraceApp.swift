@@ -6,7 +6,7 @@ struct TraceApp: App {
 
     var body: some Scene {
         Settings {
-            SettingsView(settings: appDelegate.settings, navigation: appDelegate.settingsNavigation)
+            EmptyView()
         }
         .commands {
             CommandGroup(replacing: .newItem) {
@@ -21,8 +21,8 @@ struct TraceApp: App {
             }
 
             CommandGroup(replacing: .appSettings) {
-                Button("设置…") {
-                    appDelegate.showSettingsWindow()
+                Button("快捷捕获快捷键…") {
+                    appDelegate.showCaptureShortcutWindow()
                 }
                 .keyboardShortcut(",", modifiers: .command)
             }

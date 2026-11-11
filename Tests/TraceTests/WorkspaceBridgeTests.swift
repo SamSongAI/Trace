@@ -20,7 +20,7 @@ final class WorkspaceBridgeTests: XCTestCase {
         settings.dailyFileDateFormat = "yyyy-MM-dd"
         settings.dailyEntryThemePreset = .plainTextTimestamp
         model = MemoLibraryModel(settings: settings)
-        bridge = WorkspaceCoordinator(settings: settings, model: model, onSettings: {},
+        bridge = WorkspaceCoordinator(settings: settings, model: model, onPiConfiguration: {},
                                       pi: LibraryPiModel(storageDirectory: root.appendingPathComponent("sessions")))
     }
 
@@ -104,7 +104,7 @@ final class WorkspaceBridgeTests: XCTestCase {
 
     func testFinderRevealValidatesTargetAndSupportsFilesAndFolders() throws {
         var revealed: [URL] = []
-        let coordinator = WorkspaceCoordinator(settings: settings, model: model, onSettings: {},
+        let coordinator = WorkspaceCoordinator(settings: settings, model: model, onPiConfiguration: {},
             pi: LibraryPiModel(storageDirectory: root.appendingPathComponent("finder-sessions")),
             revealInFinder: { revealed.append($0) })
         let file = root.appendingPathComponent("显示.md")

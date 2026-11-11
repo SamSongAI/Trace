@@ -5,7 +5,7 @@ import { ContextMenu } from '@base-ui/react/context-menu';
 import { Dialog } from '@base-ui/react/dialog';
 import { Menu } from '@base-ui/react/menu';
 import { Popover } from '@base-ui/react/popover';
-import { ArrowLeft, ArrowUp, Check, ChevronDown, ChevronRight, Copy, FileCode2, FileText, Folder as FolderIcon, FolderOpen, Inbox, Layers, MessageSquare, Plus, Search, Settings, Square, X } from 'lucide-react';
+import { ArrowLeft, ArrowUp, Check, ChevronDown, ChevronRight, Copy, FileCode2, FileText, Folder as FolderIcon, FolderOpen, Inbox, Layers, MessageSquare, Plus, Search, MoreHorizontal, Square, X } from 'lucide-react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Editor, type EditorHandle } from './Editor';
@@ -382,9 +382,12 @@ export function App() {
 
   return <div className={`workspace ${sidebarVisible ? '' : 'sidebar-hidden'} ${piVisible ? 'pi-open' : ''}`} style={theme}>
     {sidebarVisible && <aside className="sidebar" aria-label="笔记库导航">
-      <Button className="library-button" disabled={navigating} onClick={() => void transition('chooseLibrary')}>
+      <Menu.Root><Menu.Trigger className="library-button" disabled={navigating}>
         <FolderOpen size={17} /><span>{snapshot.workspaceName || '选择笔记库'}</span><ChevronDown size={13} />
-      </Button>
+      </Menu.Trigger><Menu.Portal><Menu.Positioner className="menu-positioner" align="start"><Menu.Popup className="menu-popup">
+        <Menu.Item className="menu-item" onClick={() => void transition('chooseLibrary')}>打开其他笔记库…</Menu.Item>
+        <Menu.Item className="menu-item" disabled={!snapshot.hasLibrary} onClick={() => void invoke('revealInFinder', { id: snapshot.rootDirectoryID })}>在 Finder 中显示</Menu.Item>
+      </Menu.Popup></Menu.Positioner></Menu.Portal></Menu.Root>
       <div className="search-field"><Search size={15} /><input ref={search} value={query} placeholder="搜索" aria-label="搜索整个笔记库" onChange={event => {
         const value = event.target.value; setQuery(value); setLimit(40);
         if (queryTimer.current) clearTimeout(queryTimer.current);
@@ -406,7 +409,6 @@ export function App() {
         {snapshot.documents.map(file => <FileRow key={file.id} file={file} route={route} onDocument={id => void openDocument(id)} onReveal={id => void invoke('revealInFinder', { id })} onEntryAction={openEntryDialog} />)}
       </div>
       <Button className="nav-row" onClick={() => void invoke('loadTrash').then(reply => { if (reply.ok) setTrashOpen(true); })}>回收站</Button>
-      <Button className="nav-row settings-row" onClick={() => void invoke('settings')}><Settings size={16} /><span>设置</span></Button>
     </aside>}
 
     <main className="main-column">
@@ -467,7 +469,7 @@ export function App() {
     </main>
 
     {piVisible && <aside className="pi-column" aria-label="Pi 助手">
-      <header className="pi-header"><span className="pi-scope">{snapshot.document?.relativePath?.split('/').slice(0, -1).join('/') || (route.kind === 'project' ? route.title : snapshot.workspaceName)}</span><IconButton label="新对话" disabled={navigating} onClick={() => void transition('newConversation')}><Plus size={17} /></IconButton><IconButton label="收起 Pi" onClick={() => setVisibility('piVisible', false)}><X size={16} /></IconButton></header>
+      <header className="pi-header"><span className="pi-scope">{snapshot.document?.relativePath?.split('/').slice(0, -1).join('/') || (route.kind === 'project' ? route.title : snapshot.workspaceName)}</span><Menu.Root><Menu.Trigger className="icon-button" aria-label="Pi 菜单"><MoreHorizontal size={17} /></Menu.Trigger><Menu.Portal><Menu.Positioner className="menu-positioner"><Menu.Popup className="menu-popup"><Menu.Item className="menu-item" onClick={() => void invoke('configurePi')}>Pi 连接…</Menu.Item></Menu.Popup></Menu.Positioner></Menu.Portal></Menu.Root><IconButton label="新对话" disabled={navigating} onClick={() => void transition('newConversation')}><Plus size={17} /></IconButton><IconButton label="收起 Pi" onClick={() => setVisibility('piVisible', false)}><X size={16} /></IconButton></header>
       <div className="pi-messages" ref={piScroll}>
         {pi.messages.map(message => <div key={message.id} className={`pi-message ${message.role === 'user' ? 'user-message' : ''}`}><div className="markdown"><Markdown remarkPlugins={[remarkGfm]}>{message.text}</Markdown></div></div>)}
         {pi.isRunning && <div className="pi-activity"><span className="loading-dot" />{pi.activity || '正在思考…'}</div>}

@@ -8,7 +8,7 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
     let model: MemoLibraryModel
     let pi: LibraryPiModel
     private let settings: AppSettings
-    private let onSettings: () -> Void
+    private let onPiConfiguration: () -> Void
     private let revealInFinder: (URL) -> Void
     private var subscriptions = Set<AnyCancellable>()
     private var savedRequests: [String] = []
@@ -23,13 +23,13 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
     var onRendererError: ((String) -> Void)?
     private let defaults = UserDefaults.standard
 
-    init(settings: AppSettings, model: MemoLibraryModel, onSettings: @escaping () -> Void,
+    init(settings: AppSettings, model: MemoLibraryModel, onPiConfiguration: @escaping () -> Void,
          pi: LibraryPiModel = LibraryPiModel(),
          revealInFinder: @escaping (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }) {
         self.settings = settings
         self.model = model
         self.pi = pi
-        self.onSettings = onSettings
+        self.onPiConfiguration = onPiConfiguration
         self.revealInFinder = revealInFinder
         super.init()
         pi.switchScope(to: model.workingDirectory)
@@ -205,7 +205,7 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
                     model.reload()
                     pi.switchScope(to: model.workingDirectory)
                 }
-            case "settings": onSettings()
+            case "configurePi": onPiConfiguration()
             case "createDocument":
                 _ = try model.createDocument(parentID: string("parentID", in: payload), name: string("name", in: payload))
                 pi.switchScope(to: model.workingDirectory)

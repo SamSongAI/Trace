@@ -1,6 +1,6 @@
 Trace — Third-party notices
 
-The following open-source components are used by the macOS settings UI.
+Historical notices for the retired macOS settings UI. These components are not linked in the current build.
 
 
 Luminare

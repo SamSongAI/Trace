@@ -8,9 +8,9 @@ final class LibraryWindowController: NSWindowController, NSWindowDelegate, NSToo
     private let workspace: WorkspaceWebHost
     private var themeSubscription: AnyCancellable?
 
-    init(settings: AppSettings, model: MemoLibraryModel, onSettings: @escaping () -> Void) {
+    init(settings: AppSettings, model: MemoLibraryModel, onPiConfiguration: @escaping () -> Void) {
         self.model = model
-        coordinator = WorkspaceCoordinator(settings: settings, model: model, onSettings: onSettings)
+        coordinator = WorkspaceCoordinator(settings: settings, model: model, onPiConfiguration: onPiConfiguration)
         workspace = WorkspaceWebHost(coordinator: coordinator)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1080, height: 790),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)

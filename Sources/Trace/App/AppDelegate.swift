@@ -7,7 +7,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static let defaultActivationPolicy: NSApplication.ActivationPolicy = .accessory
 
     let settings = AppSettings.shared
-    let settingsNavigation = SettingsNavigation()
 
     private lazy var writer = DailyNoteWriter(settings: settings)
     private lazy var libraryModel = MemoLibraryModel(settings: settings)
@@ -19,8 +18,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let hotKeyManager = GlobalHotKeyManager()
 
     private var statusItem: NSStatusItem?
-    private var settingsWindowController: NSWindowController?
+    private var shortcutWindowController: NSWindowController?
     private var cancellables: Set<AnyCancellable> = []
+    private var isUpdatingHotKey = false
     private var hasShownHotKeyRegistrationAlert = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -32,12 +32,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         bindSettings()
         registerCurrentHotKey()
 
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(openSettingsFromMenu(_:)),
-            name: .traceOpenSettings,
-            object: nil
-        )
         NotificationCenter.default.addObserver(self, selector: #selector(openLibraryFromMenu), name: .traceOpenLibrary, object: nil)
 
         DispatchQueue.main.async { [weak self] in
@@ -53,15 +47,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelController.show()
     }
 
-    func showSettingsWindow() {
-        openSettingsWindow()
-    }
+    func showCaptureShortcutWindow() { openCaptureShortcutWindow() }
 
     func showLibraryWindow() {
         panelController.hide(restoreFocus: false)
         if libraryWindowController == nil {
             libraryWindowController = LibraryWindowController(settings: settings, model: libraryModel,
-                onSettings: { [weak self] in self?.openSettingsWindow() })
+                onPiConfiguration: { [weak self] in self?.showPiConfiguration() })
         }
         libraryWindowController?.present()
     }
@@ -77,8 +69,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func openLibraryFromMenu() { showLibraryWindow() }
 
-    @objc private func openSettingsFromMenu(_ notification: Notification) {
-        openSettingsWindow(page: notification.object as? SettingsPage)
+    @objc private func openCaptureShortcutFromMenu() { openCaptureShortcutWindow() }
+
+    private func showPiConfiguration() {
+        let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".pi/agent")
+        let alert = NSAlert()
+        alert.messageText = "Pi 连接"
+        alert.informativeText = "使用本机 Pi 的模型与登录信息。连接或更换模型，请在 Pi 中配置。"
+        if FileManager.default.fileExists(atPath: folder.path) { alert.addButton(withTitle: "打开 Pi 配置文件夹") }
+        alert.addButton(withTitle: "关闭")
+        if alert.runModal() == .alertFirstButtonReturn, FileManager.default.fileExists(atPath: folder.path) {
+            NSWorkspace.shared.open(folder)
+        }
     }
 
     @objc private func quitApplication() {
@@ -89,7 +91,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.$hotKeyCode
             .combineLatest(settings.$hotKeyModifiers)
             .sink { [weak self] _, _ in
-                self?.registerCurrentHotKey()
+                guard let self, !self.isUpdatingHotKey else { return }
+                self.registerCurrentHotKey()
             }
             .store(in: &cancellables)
     }
@@ -108,7 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(NSMenuItem(title: "打开主窗口", action: #selector(openLibraryFromMenu), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "快速捕获", action: #selector(toggleCapturePanel), keyEquivalent: ""))
         menu.addItem(NSMenuItem.separator())
-        menu.addItem(NSMenuItem(title: "设置…", action: #selector(openSettingsFromMenu), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "快捷捕获快捷键…", action: #selector(openCaptureShortcutFromMenu), keyEquivalent: ""))
         menu.addItem(NSMenuItem.separator())
         menu.addItem(NSMenuItem(title: "退出 \(BrandAssets.displayName)", action: #selector(quitApplication), keyEquivalent: "q"))
 
@@ -136,32 +139,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         showLibraryWindow()
     }
 
-    private func openSettingsWindow(page: SettingsPage? = nil) {
+    private func openCaptureShortcutWindow() {
         panelController.hide(restoreFocus: false)
-        if let page {
-            NSApp.keyWindow?.makeFirstResponder(nil)
-            settingsNavigation.selectedPage = page
-        }
-        NSApp.activate(ignoringOtherApps: true)
-        presentFallbackSettingsWindow()
-    }
-
-    private func presentFallbackSettingsWindow() {
-        if settingsWindowController == nil {
-            let rootView = SettingsView(settings: settings, navigation: settingsNavigation)
-            let hostingController = NSHostingController(rootView: rootView)
-            let window = NSWindow(contentViewController: hostingController)
-            window.title = "Trace Settings"
-            window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-            window.setContentSize(NSSize(width: 960, height: 720))
-            window.contentMinSize = NSSize(width: 860, height: 620)
+        if shortcutWindowController == nil {
+            let view = CaptureShortcutView(settings: settings, onApply: { [weak self] shortcut in
+                self?.applyCaptureShortcut(shortcut) ?? false
+            }, onClose: { [weak self] in self?.shortcutWindowController?.close() })
+            let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+            window.title = "快捷捕获快捷键"
+            window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
             window.center()
-            settingsWindowController = NSWindowController(window: window)
+            shortcutWindowController = NSWindowController(window: window)
         }
+        NSApp.activate(ignoringOtherApps: true)
+        shortcutWindowController?.showWindow(nil)
+        shortcutWindowController?.window?.makeKeyAndOrderFront(nil)
+    }
 
-        settingsWindowController?.showWindow(nil)
-        settingsWindowController?.window?.makeKeyAndOrderFront(nil)
+    private func applyCaptureShortcut(_ shortcut: KeyboardShortcut) -> Bool {
+        let success = hotKeyManager.register(keyCode: shortcut.keyCode, modifiers: shortcut.modifiers) { [weak self] in
+            DispatchQueue.main.async { self?.panelController.presentFromGlobalHotKey() }
+        }
+        guard success else { registerCurrentHotKey(); return false }
+        isUpdatingHotKey = true
+        settings.hotKeyCode = shortcut.keyCode
+        settings.hotKeyModifiers = shortcut.modifiers
+        isUpdatingHotKey = false
+        return true
     }
 
     private func presentHotKeyRegistrationFailureAlertIfNeeded() {
@@ -175,14 +180,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.messageText = L10n.hotkeyRegistrationFailed
             alert.informativeText = L10n.hotkeyConflictMessage
             alert.alertStyle = .warning
-            alert.addButton(withTitle: L10n.openSettings)
+            alert.addButton(withTitle: "修改快捷键")
             alert.addButton(withTitle: L10n.later)
 
             NSApp.activate(ignoringOtherApps: true)
             let response = alert.runModal()
 
             if response == .alertFirstButtonReturn {
-                self.openSettingsWindow()
+                self.openCaptureShortcutWindow()
             }
         }
     }

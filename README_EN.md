@@ -45,8 +45,6 @@ Any App  ──hotkey──▶  Trace Panel  ──⌘Enter──▶  Local .md 
 - **Document capture** — Selecting a Markdown file opens its record feed; new entries append to that exact file. Clicking a project opens its default `记录.md`. All records and Inbox still capture to the daily file. Capture drafts remain separate per document
 - **Daily / Topic modes** — Quick capture retains its daily or configured thread destination; switch with `⇧Tab`. The main window does not change that mode
 - **Pi sidebar (macOS)** — Add selected text as explicit context, inspect sources, remove excerpts, continue a conversation, and stop generation. Requires an installed and configured local `pi`; file tools are read-only. Requests use Pi's configured model service
-- **Custom categories** — Configurable buttons (e.g. "Ideas", "Tasks", "Links") that map to headings in your daily file
-- **Thread management** — Preconfigure thread targets for ongoing topics, projects, or problem tracks
 - **Shared local files** — The feed reads the daily folder and configured topic files, recognizes existing categories and entry styles, and refreshes after external edits
 - **Pin mode** — Panel stays open after save for rapid-fire capture
 - **Native capture + React workspace** — SwiftUI/AppKit handles menu-bar capture and system integration; the main window uses the system WKWebView with bundled React, Base UI and CodeMirror assets. No Electron or local server is required
@@ -55,50 +53,23 @@ Any App  ──hotkey──▶  Trace Panel  ──⌘Enter──▶  Local .md 
 
 Double-click a record body to edit it. File selection opens a readable document/record view; use the explicit source-editing action for the complete Markdown editor. Ordinary prose stays intact instead of becoming artificially dated records. Capture drafts and source-editing drafts are kept separately, and external file changes block stale writes. Panel toggles live in the native window toolbar.
 
-## 3. Use with Obsidian
+## 3. Local library and quick capture
 
-Trace writes local `.md` files, making it a natural fit for Obsidian. The key is aligning Trace's write path with Obsidian's read path.
+Use the library menu at the top left to open another library or reveal it in Finder. An Obsidian folder works directly, without plugins.
 
-The final file path for diary entries is determined by three settings:
+The workspace writes to the selected document. Native quick capture always writes to the Inbox, independent of the current document or legacy Note/Thread mode. The existing capture chrome, pinning, fonts, theme and image preview remain. Escape retains the draft; Command-Return saves it. Existing daily paths, filenames and record formats remain compatible.
 
-```
-Vault Path / Diary Folder / Filename Format.md
-```
-
-Match these with your Obsidian Daily Notes plugin:
-
-| Trace Setting | Obsidian Equivalent | Example |
-|---|---|---|
-| **Vault** | Vault root directory | `/Users/you/MyVault` |
-| **Diary Folder** | New file location | `Daily` |
-| **Filename Format** | Date format | `yyyy-MM-dd` |
-
-**Setup steps:**
-
-1. Obsidian → Settings → Daily Notes → note the "New file location" and "Date format"
-2. Trace → ⚙ Settings → Diary mode
-3. **Vault**: your Obsidian vault root (the folder containing `.obsidian`)
-4. **Diary Folder**: same value as Obsidian's "New file location" (default: `Daily`)
-5. **Filename Format**: choose the format matching Obsidian
-
-Once aligned, press `⌘D` in Obsidian to open today's note — you'll see what Trace just wrote.
-
-If you use Thread mode, you can also point thread files at any Markdown path inside the same vault, so diary entries, topic threads, and standalone documents can live in one local workflow.
-
-> Trace doesn't require Obsidian. Any local Markdown system (Logseq, Typora, iA Writer, etc.) works. Obsidian doesn't need to be running. No plugins required.
+The standalone settings center is retired. Change the global capture shortcut through the macOS Trace menu. Pi connection options live in the Pi panel and reuse the local Pi configuration.
 
 ## 4. Keyboard Shortcuts
 
 | Shortcut | Action |
 |---|---|
-| `⌘N` | Open capture panel (customizable) |
+| `⌘N` | Open capture panel within Trace |
 | `⌘Enter` | Save |
-| `⌘⇧Enter` | Append to last entry |
-| `⇧Tab` | Switch daily / topic mode in quick capture |
 | `⌘K` / `⌘F` | Search in the main window |
 | `⌘0` | Open the main window |
 | `⌘P` | Toggle Pin mode |
-| `⌘1-9` | Switch categories or threads |
 | `Esc` | Dismiss |
 
 ## 5. Download
@@ -144,11 +115,10 @@ Run migration tests with `python3 -m unittest discover -s scripts/tests -v`.
 
 ### Build from source (macOS)
 
-Requires full Xcode 16 or newer with its Swift 6 toolchain and SwiftUI macro plugins, plus Node.js 22 and npm. Command Line Tools alone cannot build the component library. Run `./scripts/trace.sh check` for the workspace build/tests and Swift build/tests, `./scripts/trace.sh build-app` for `dist/Trace.app`, or `./scripts/trace.sh install` to build and install. The first build needs network access for Swift and npm dependencies.
+Requires full Xcode 16 or newer with its Swift 6 toolchain and SwiftUI macro plugins, plus Node.js 22 and npm. Run `./scripts/trace.sh check` for the workspace build/tests and Swift build/tests, `./scripts/trace.sh build-app` for `dist/Trace.app`, or `./scripts/trace.sh install` to build and install. The first workspace build needs network access for npm dependencies.
 
 The React/TypeScript workspace lives in `WorkspaceWeb/`. Run `./scripts/trace.sh build-web` before a direct `swift build`; production assets are copied into the Swift resource bundle. The packaged application runs offline without Node, a CDN or a development server. Swift continues to own Markdown writes, persisted drafts and Pi sessions. Workspace third-party notices are included in the packaged assets.
 
-Settings sections, buttons and toggles use [Luminare](https://github.com/MrKai77/Luminare), adapted to `TraceTheme` through `TraceSettingsComponents`. The dependency is pinned to commit `7958d31`; `Package.resolved` locks the dependency graph. Third-party licenses ship in the app resources; see `Sources/Trace/Resources/ThirdPartyNotices.txt`.
 
 ## 6. Origin
 
