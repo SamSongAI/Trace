@@ -15,6 +15,12 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
     private var entryReceipts: [String: String] = [:]
     private var entryReceiptOrder: [String] = []
     private var pageSize = 50
+    private let recordDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        return formatter
+    }()
     private var revision = 0
     private var draftSequences: [String: Int] = [:]
     weak var webView: WKWebView?
@@ -295,14 +301,17 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
         if let url = model.openedDocument { route = ["kind": "document", "id": url.path, "title": url.lastPathComponent] }
         else if case .project(let url) = model.selection { route = ["kind": "project", "id": url.path, "title": url.lastPathComponent] }
         else if case .inbox = model.selection { route["kind"] = "inbox" }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        let formatter = recordDateFormatter
+        let drafts = settings.libraryWorkspaceDrafts
+        // Only the opened document can need a synthetic, not-yet-created tree entry.
+        let opened = model.openedDocument?.standardizedFileURL.resolvingSymlinksInPath()
+        let defaultFile = opened.map { model.defaultDocumentURL(in: $0.deletingLastPathComponent()) }
+        let pendingFile = opened == defaultFile ? opened : nil
         let records: [[String: Any]] = model.filteredRecords.prefix(pageSize).map { record in
             var result: [String: Any] = ["id": record.id, "text": record.text, "timestamp": formatter.string(from: record.date),
                                        "sourceFileID": record.fileURL.path, "sourceName": record.fileURL.lastPathComponent,
                                        "editable": record.sourceBlock != nil && record.sourceSnapshot != nil]
-            if let draft = settings.libraryWorkspaceDrafts["edit|" + record.id] { result["draftText"] = draft }
+            if let draft = drafts["edit|" + record.id] { result["draftText"] = draft }
             return result
         }
         var state: [String: Any] = [
@@ -312,7 +321,7 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
             "hasLibrary": settings.hasValidVaultPath, "route": route, "scopeID": model.workingDirectory.path,
             "query": model.query, "draft": model.draft, "records": records, "recordCount": model.filteredRecords.count,
             "documentBody": model.openedDocument != nil ? model.documentBody : "",
-            "folders": model.folders.map(folder), "documents": model.documents.map(fileEntry),
+            "folders": model.folders.map { folder($0, pendingFile: pendingFile) }, "documents": model.documents.map(fileEntry),
             "documentResults": model.documentResults.map(fileEntry), "loading": model.isLoading,
             "expandedFolders": model.expandedFolders.map { $0.standardizedFileURL.resolvingSymlinksInPath().path },
             "sidebarVisible": defaults.object(forKey: "trace.librarySidebarVisible") as? Bool ?? true,
@@ -325,7 +334,10 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
         ]
         if let error = model.saveError ?? model.warning { state["error"] = error }
         if let record = model.selectedRecord { state["selectedRecordID"] = record.id }
-        if let origin = model.folders.compactMap({ $0.containing(model.selectedRecord?.fileURL ?? URL(fileURLWithPath: "/")) }).first { state["originFolderID"] = origin.url.standardizedFileURL.resolvingSymlinksInPath().path }
+        if let selected = model.selectedRecord,
+           let origin = model.folders.lazy.compactMap({ $0.containing(selected.fileURL) }).first {
+            state["originFolderID"] = origin.url.path
+        }
         if let url = model.openedDocument {
             let root = model.rootURL.standardizedFileURL.resolvingSymlinksInPath().path
             let path = url.standardizedFileURL.resolvingSymlinksInPath().path
@@ -348,16 +360,18 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
         webView?.callAsyncJavaScript("window.dispatchEvent(new CustomEvent('trace:command', { detail: {type} }));", arguments: ["type": type], in: nil, in: .page, completionHandler: nil)
     }
 
-    private func folder(_ value: LibraryFolder) -> [String: Any] {
+    private func folder(_ value: LibraryFolder, pendingFile: URL?) -> [String: Any] {
+        // The catalog already canonicalizes its root and excludes symbolic links.
+        // Resolving every path again here performs filesystem work on the UI thread.
         var files = value.files
-        let defaultFile = model.defaultDocumentURL(in: value.url)
-        if model.openedDocument?.standardizedFileURL.resolvingSymlinksInPath() == defaultFile.standardizedFileURL.resolvingSymlinksInPath(),
-           !files.contains(where: { $0.standardizedFileURL.resolvingSymlinksInPath() == defaultFile.standardizedFileURL.resolvingSymlinksInPath() }) {
-            files.insert(defaultFile, at: 0)
+        if let pendingFile, pendingFile.deletingLastPathComponent() == value.url,
+           !files.contains(pendingFile) {
+            files.insert(pendingFile, at: 0)
         }
-        return ["id": value.url.standardizedFileURL.resolvingSymlinksInPath().path, "name": value.name, "children": value.children.map(folder), "files": files.map(fileEntry)]
+        return ["id": value.url.path, "name": value.name,
+                "children": value.children.map { folder($0, pendingFile: pendingFile) }, "files": files.map(fileEntry)]
     }
-    private func fileEntry(_ value: URL) -> [String: Any] { ["id": value.standardizedFileURL.resolvingSymlinksInPath().path, "name": value.lastPathComponent] }
+    private func fileEntry(_ value: URL) -> [String: Any] { ["id": value.path, "name": value.lastPathComponent] }
     private func context(_ value: LibraryContext) -> [String: Any] {
         ["id": value.id.uuidString, "text": value.text, "fileID": value.fileURL.path, "fileName": value.fileURL.lastPathComponent, "sourceName": value.fileURL.lastPathComponent]
     }

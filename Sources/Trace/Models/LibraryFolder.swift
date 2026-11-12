@@ -23,6 +23,7 @@ struct LibraryFolder: Identifiable, Equatable {
 
 enum LibraryWorkspace {
     static func folders(at root: URL, excluding daily: URL) -> (folders: [LibraryFolder], files: [URL]) {
+        let dailyDirectory = daily.standardizedFileURL.resolvingSymlinksInPath()
         func read(_ directory: URL) -> (folders: [LibraryFolder], files: [URL]) {
             let urls = (try? FileManager.default.contentsOfDirectory(at: directory,
                 includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [.skipsHiddenFiles])) ?? []
@@ -31,11 +32,11 @@ enum LibraryWorkspace {
             for url in urls.sorted(by: { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }) {
                 guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]), values.isSymbolicLink != true else { continue }
                 if values.isDirectory == true {
-                    guard url.standardizedFileURL != daily.standardizedFileURL.resolvingSymlinksInPath(),
+                    guard url.standardizedFileURL != dailyDirectory,
                           !["assets", "attachments", "附件", "node_modules"].contains(url.lastPathComponent.lowercased()) else { continue }
                     let contents = read(url)
-                    folders.append(LibraryFolder(url: url, files: contents.files, children: contents.folders))
-                } else if url.pathExtension.lowercased() == "md" { files.append(url) }
+                    folders.append(LibraryFolder(url: url.standardizedFileURL.resolvingSymlinksInPath(), files: contents.files, children: contents.folders))
+                } else if url.pathExtension.lowercased() == "md" { files.append(url.standardizedFileURL.resolvingSymlinksInPath()) }
             }
             return (folders, files)
         }

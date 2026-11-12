@@ -34,14 +34,19 @@ struct CaptureView: View {
             HStack {
                 if let message = viewModel.toastMessage {
                     Text(message).font(.system(size: 11)).foregroundStyle(theme.textSecondary)
+                } else {
+                    Text(settings.hasVaultPath ? "\(URL(fileURLWithPath: settings.vaultPath).lastPathComponent) · 随手记" : "未选择笔记库")
+                        .font(.system(size: 11)).foregroundStyle(theme.textSecondary)
+                        .lineLimit(1).truncationMode(.middle)
+                        .help(settings.hasVaultPath ? "保存到当前笔记库的随手记，每日一个 Markdown 文件。\n\(settings.vaultPath)" : "请先在主窗口选择笔记库")
                 }
-                Spacer()
+                Spacer(minLength: 8)
                 Button(action: onSave) {
                     HStack(spacing: 8) {
-                        Text(viewModel.isSending ? "保存中…" : "保存")
+                        Text(viewModel.isSending ? "保存中…" : "保存").font(.system(size: 13, weight: .medium))
                         Text("⌘↵").font(.system(size: 11)).opacity(0.65)
                     }
-                }.buttonStyle(.borderedProminent).tint(theme.accentStrong)
+                }.buttonStyle(.borderedProminent).controlSize(.large).tint(theme.accentStrong)
                     .disabled(viewModel.isSending || viewModel.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .accessibilityLabel("保存到随手记")
             }.padding(.horizontal, 12).padding(.vertical, 10).background(theme.chromeBackground)
@@ -88,18 +93,6 @@ struct CaptureView: View {
                 .lineLimit(1)
 
             Spacer()
-
-            Button {
-                NotificationCenter.default.post(name: .traceOpenLibrary, object: nil)
-            } label: {
-                Image(systemName: "rectangle.split.2x1")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(theme.iconMuted)
-                    .frame(width: 24, height: 24)
-            }
-            .buttonStyle(.plain)
-            .help("打开主窗口")
-            .accessibilityLabel("打开主窗口")
 
             Button {
                 viewModel.pinned.toggle()

@@ -208,6 +208,25 @@ final class WorkspaceBridgeTests: XCTestCase {
         XCTAssertEqual((bridge.snapshot()["records"] as? [[String: Any]])?.count, 90)
     }
 
+    func testLargeCatalogSnapshotRetainsEveryFolder() throws {
+        for index in 0..<200 {
+            let folder = root.appendingPathComponent("项目-\(index)")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try "# 正文".write(to: folder.appendingPathComponent("笔记.md"), atomically: true, encoding: .utf8)
+        }
+        model.reload()
+        let deadline = Date().addingTimeInterval(10)
+        while model.folders.filter({ $0.name.hasPrefix("项目-") }).count != 200 && Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.01)) }
+        XCTAssertEqual(model.folders.filter { $0.name.hasPrefix("项目-") }.count, 200)
+        let start = Date()
+        for _ in 0..<10 {
+            let folders = try XCTUnwrap(bridge.snapshot()["folders"] as? [[String: Any]]).filter { ($0["name"] as? String)?.hasPrefix("项目-") == true }
+            XCTAssertEqual(folders.count, 200)
+            XCTAssertTrue(folders.allSatisfy { ($0["files"] as? [[String: Any]])?.count == 1 })
+        }
+        print("PERF 200 folders / 10 snapshots: \(Date().timeIntervalSince(start) * 1000) ms")
+    }
+
     private var sequence = 0
 
     private func request(type: String, payload: [String: Any] = [:]) -> [String: Any] {
@@ -264,6 +283,24 @@ final class WorkspaceBridgeTests: XCTestCase {
         let result = request(type: "createRecord", payload: ["text": "保存失败也不能丢", "requestID": UUID().uuidString, "routeID": "all"])
         XCTAssertEqual(result["ok"] as? Bool, false)
         XCTAssertEqual(model.draft, "保存失败也不能丢")
+    }
+
+    func testNewLibraryDoesNotReuseOldRecordsAndCaptureWritesToNewRoot() throws {
+        let scanner = MemoLibraryScanner()
+        let writer = DailyNoteWriter(settings: settings)
+        try writer.saveCapture(text: "旧库内容")
+        let old = scanner.scan(MemoLibraryConfiguration(settings: settings))
+        XCTAssertEqual(old.records.map(\.text), ["旧库内容"])
+        let fresh = root.appendingPathComponent("新笔记库")
+        try FileManager.default.createDirectory(at: fresh, withIntermediateDirectories: true)
+        settings.vaultPath = fresh.path
+        model.reload()
+        XCTAssertEqual(scanner.scan(MemoLibraryConfiguration(settings: settings)).records.count, 0)
+        try writer.saveCapture(text: "新的开始")
+        let current = scanner.scan(MemoLibraryConfiguration(settings: settings))
+        XCTAssertEqual(current.records.map(\.text), ["新的开始"])
+        XCTAssertTrue(try XCTUnwrap(current.records.first).fileURL.isInside(fresh))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: try XCTUnwrap(old.records.first).fileURL.path))
     }
 
     func testChangingLibraryRejectsOldAllRecordsDraft() throws {
