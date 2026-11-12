@@ -285,6 +285,34 @@ final class WorkspaceBridgeTests: XCTestCase {
         XCTAssertEqual(model.draft, "保存失败也不能丢")
     }
 
+    func testEmptyLibraryExcludesLegacyAbsoluteThreadDestinations() throws {
+        let outside = root.appendingPathComponent("旧库")
+        let fresh = root.appendingPathComponent("空库")
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: fresh, withIntermediateDirectories: true)
+        let oldFile = outside.appendingPathComponent("旧记录.md")
+        let original = "# 旧记录\n\n## 2026-08-31 15:42\n\n不应出现在新库的记录\n"
+        try original.write(to: oldFile, atomically: true, encoding: .utf8)
+        settings.vaultPath = fresh.path
+        settings.threadConfigs = [ThreadConfig(name: "旧来源", targetFile: oldFile.path, order: 0)]
+        // Also cover an old daily-folder setting escaping the chosen library.
+        settings.dailyFolderName = "../旧库"
+        let configuration = MemoLibraryConfiguration(settings: settings)
+        XCTAssertEqual(configuration.threads.count, 0)
+        let snapshot = MemoLibraryScanner().scan(configuration)
+        XCTAssertEqual(snapshot.records.count, 0)
+        XCTAssertEqual(snapshot.documentSearchIndex.count, 0)
+        XCTAssertEqual(try String(contentsOf: oldFile, encoding: .utf8), original)
+        // Absolute paths inside the selected library remain compatible.
+        let local = fresh.appendingPathComponent("本地.md")
+        try original.write(to: local, atomically: true, encoding: .utf8)
+        settings.dailyFolderName = "Daily"
+        settings.threadConfigs.append(ThreadConfig(name: "本地", targetFile: local.path, order: 1))
+        let localSnapshot = MemoLibraryScanner().scan(MemoLibraryConfiguration(settings: settings))
+        XCTAssertEqual(localSnapshot.records.count, 1)
+        XCTAssertEqual(localSnapshot.records.first?.fileURL.path, local.resolvingSymlinksInPath().path)
+    }
+
     func testNewLibraryDoesNotReuseOldRecordsAndCaptureWritesToNewRoot() throws {
         let scanner = MemoLibraryScanner()
         let writer = DailyNoteWriter(settings: settings)

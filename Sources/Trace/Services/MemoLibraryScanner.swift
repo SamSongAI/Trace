@@ -20,7 +20,7 @@ struct MemoLibraryConfiguration: Equatable {
         sectionTitles = Set(settings.sectionTitles + NoteSection.defaultTitles + NoteSection.legacyDefaultTitles)
         let writer = ThreadWriter(settings: settings)
         threads = settings.threadConfigs.compactMap { thread in
-            guard let url = try? writer.threadFileURL(for: thread) else { return nil }
+            guard let url = try? writer.threadFileURL(for: thread), url.isInside(root) else { return nil }
             return ThreadSource(url: url, name: thread.name)
         }
     }
@@ -76,7 +76,11 @@ final class MemoLibraryScanner {
         var snapshot = MemoLibrarySnapshot()
         var sources: [URL: MemoFileKind] = [:]
         var enumerationFailed = false
-        if fileManager.fileExists(atPath: configuration.dailyDirectory.path) {
+        // Legacy absolute destinations must never expand the selected library's read scope.
+        func allowed(_ url: URL) -> Bool {
+            configuration.rootDirectory.map { url.isInside($0) } ?? true
+        }
+        if allowed(configuration.dailyDirectory), fileManager.fileExists(atPath: configuration.dailyDirectory.path) {
             let enumerator = fileManager.enumerator(at: configuration.dailyDirectory,
                 includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
                 options: [.skipsHiddenFiles, .skipsPackageDescendants], errorHandler: { _, _ in
@@ -92,7 +96,7 @@ final class MemoLibraryScanner {
             }
         }
         if enumerationFailed { snapshot.warnings.append("部分每日笔记无法读取，请检查文件访问权限。") }
-        for thread in configuration.threads where fileManager.fileExists(atPath: thread.url.path) {
+        for thread in configuration.threads where allowed(thread.url) && fileManager.fileExists(atPath: thread.url.path) {
             sources[thread.url.standardizedFileURL.resolvingSymlinksInPath()] = .thread(thread.name)
         }
         var documentSources = Set<URL>()
@@ -109,6 +113,7 @@ final class MemoLibraryScanner {
             for url in documentSources where sources[url] == nil { sources[url] = .thread(url.deletingPathExtension().lastPathComponent) }
         }
         for (url, kind) in sources {
+            guard allowed(url) else { continue }
             do {
                 let attributes = try fileManager.attributesOfItem(atPath: url.path)
                 let modified = attributes[.modificationDate] as? Date ?? .distantPast
