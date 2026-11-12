@@ -43,9 +43,9 @@ Any App  ──hotkey──▶  Trace Panel  ──⌘Enter──▶  Local .md 
 - **Main window (macOS)** — Collapsible project folders, timestamped record cards, inline record editing, and Markdown documents. Selecting a record reveals its project without changing the current feed
 - **Tags and search (macOS)** — Keep inline tags in your notes and search records and documents across the library. Press `⌘K` to search
 - **Document capture** — Selecting a Markdown file opens its record feed; new entries append to that exact file. Clicking a project opens its default `记录.md`. All records and Inbox still capture to the daily file. Capture drafts remain separate per document
-- **Daily / Topic modes** — Quick capture retains its daily or configured thread destination; switch with `⇧Tab`. The main window does not change that mode
+- **Documents and Inbox** — The workspace writes to the selected document. Quick capture always writes to the current library’s Inbox.
 - **Pi sidebar (macOS)** — Add selected text as explicit context, inspect sources, remove excerpts, continue a conversation, and stop generation. Requires an installed and configured local `pi`; file tools are read-only. Requests use Pi's configured model service
-- **Shared local files** — The feed reads the daily folder and configured topic files, recognizes existing categories and entry styles, and refreshes after external edits
+- **Shared local files** — The feed reads Markdown files only within the selected library, recognizes existing categories and entry styles, and refreshes after external edits
 - **Pin mode** — Panel stays open after save for rapid-fire capture
 - **Native capture + React workspace** — SwiftUI/AppKit handles menu-bar capture and system integration; the main window uses the system WKWebView with bundled React, Base UI and CodeMirror assets. No Electron or local server is required
 - **File-tree management** — Right-click folders to create documents or subfolders and rename entries; right-click files or press `F2` on a focused entry to rename. The project header `+` creates at the current location. Documents get a `.md` extension automatically; renames preserve drafts and update save paths without overwriting existing targets
@@ -57,7 +57,7 @@ Double-click a record body to edit it. File selection opens a readable document/
 
 Use the library menu at the top left to open another library or reveal it in Finder. An Obsidian folder works directly, without plugins.
 
-The workspace writes to the selected document. Native quick capture always writes to the Inbox, independent of the current document or legacy Note/Thread mode. The existing capture chrome, pinning, fonts, theme and image preview remain. Escape retains the draft; Command-Return saves it. Existing daily paths, filenames and record formats remain compatible.
+The workspace writes to the selected document. Native quick capture always writes to the Inbox, independent of the current document or legacy Note/Thread mode. The existing capture chrome, pinning, fonts, theme and image preview remain. Escape retains the draft; Command-Return saves it. New captures use `Daily/yyyy-MM-dd.md` with images under `assets/`. Legacy modes, Thread destinations, categories, date formats and path settings no longer control reading or saving. Existing Markdown files inside the selected library remain readable without automatic migration or rewriting.
 
 The standalone settings center is retired. Change the global capture shortcut through the macOS Trace menu. Pi connection options live in the Pi panel and reuse the local Pi configuration.
 

@@ -34,12 +34,12 @@ final class CaptureReliabilityTests: XCTestCase {
 
     func testLegacyAgentModeStillCapturesToInbox() throws {
         let context = try makeContext()
-        context.settings.noteWriteMode = .agent
+        context.defaults.set("agent", forKey: "trace.noteWriteMode")
         context.viewModel.text = "旧 Agent 模式也能记录"
         context.controller.saveCurrentNote()
         XCTAssertEqual(context.viewModel.text, "")
         XCTAssertTrue(try String(contentsOf: context.writer.dailyNoteFileURL(), encoding: .utf8).contains("旧 Agent 模式也能记录"))
-        XCTAssertEqual(context.settings.noteWriteMode, .agent)
+        XCTAssertEqual(context.defaults.string(forKey: "trace.noteWriteMode"), "agent")
     }
 
     func testMissingLibraryDoesNotCreateAMistypedRoot() throws {
@@ -56,16 +56,15 @@ final class CaptureReliabilityTests: XCTestCase {
 
     func testLegacyThreadSelectionCannotRedirectQuickCapture() throws {
         let context = try makeContext()
-        let thread = ThreadConfig(name: "体验检查", targetFile: "Review/Thread.md")
-        context.settings.noteWriteMode = .thread
-        context.settings.threadConfigs = [thread]
+        context.defaults.set("thread", forKey: "trace.noteWriteMode")
+        context.defaults.set(Data("[{\"name\":\"旧目标\",\"targetFile\":\"Review/Thread.md\",\"order\":0}]".utf8), forKey: "trace.threadConfigs")
         context.viewModel.text = "快捷捕获固定写入随手记"
         context.controller.saveCurrentNote()
         let expected = try context.writer.dailyNoteFileURL()
         XCTAssertEqual(context.viewModel.lastSavedURL, expected)
         XCTAssertTrue(try String(contentsOf: expected, encoding: .utf8).contains("快捷捕获固定写入随手记"))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: try ThreadWriter(settings: context.settings).threadFileURL(for: thread).path))
-        XCTAssertEqual(context.settings.noteWriteMode, .thread)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: context.settings.vaultPath + "/Review/Thread.md"))
+        XCTAssertEqual(context.defaults.string(forKey: "trace.noteWriteMode"), "thread")
     }
 
     func testRepeatedSaveDoesNotDuplicateOrClearTheNextDraft() throws {
@@ -94,8 +93,7 @@ final class CaptureReliabilityTests: XCTestCase {
 
     func testDiskFailureKeepsDraftAndRetrySavesExactlyOnce() throws {
         let context = try makeContext()
-        context.settings.dailyFolderName = "Blocked"
-        let obstruction = URL(fileURLWithPath: context.settings.vaultPath).appendingPathComponent("Blocked")
+        let obstruction = URL(fileURLWithPath: context.settings.vaultPath).appendingPathComponent("Daily")
         try "这是测试障碍文件".write(to: obstruction, atomically: true, encoding: .utf8)
         context.viewModel.text = "修复位置后重试保存"
         context.controller.saveCurrentNote()
@@ -121,15 +119,14 @@ final class CaptureReliabilityTests: XCTestCase {
         }
         let settings = AppSettings(defaults: defaults)
         settings.vaultPath = directory.path
-        settings.noteWriteMode = .dimension
-        settings.dailyEntryThemePreset = .plainTextTimestamp
         let writer = DailyNoteWriter(settings: settings)
         let viewModel = CaptureViewModel()
         let controller = CapturePanelController(settings: settings, writer: writer, viewModel: viewModel)
-        return Context(settings: settings, writer: writer, viewModel: viewModel, controller: controller)
+        return Context(defaults: defaults, settings: settings, writer: writer, viewModel: viewModel, controller: controller)
     }
 
     private struct Context {
+        let defaults: UserDefaults
         let settings: AppSettings
         let writer: DailyNoteWriter
         let viewModel: CaptureViewModel

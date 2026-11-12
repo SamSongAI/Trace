@@ -6,7 +6,6 @@ import Foundation
 final class MemoLibraryModel: ObservableObject {
     @Published private(set) var records: [MemoRecord] = []
     @Published private(set) var filteredRecords: [MemoRecord] = []
-    @Published private(set) var tagTree: [MemoTagNode] = []
     @Published private(set) var isLoading = false
     @Published private(set) var hasLoaded = false
     @Published private(set) var warning: String?
@@ -46,23 +45,17 @@ final class MemoLibraryModel: ObservableObject {
                 drafts[draftKey(oldValue)] = draft
                 settings.libraryWorkspaceDrafts = drafts
                 draft = drafts[draftKey(selection)] ?? ""
-                draftTag = selection.tag
             }
             updateFilter()
-            if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { draftTag = selection.tag }
         }
     }
     @Published var draft: String {
         didSet {
             guard !isChangingLibrary else { return }
-            if openedDocument == nil { settings.libraryDraftText = draft }
             var drafts = settings.libraryWorkspaceDrafts
             drafts[currentDraftKey] = draft
             settings.libraryWorkspaceDrafts = drafts
         }
-    }
-    @Published var draftTag: String? {
-        didSet { settings.libraryDraftTag = draftTag }
     }
     @Published private(set) var isSaving = false
     @Published var saveError: String?
@@ -81,9 +74,8 @@ final class MemoLibraryModel: ObservableObject {
         self.settings = settings
         draftRoot = settings.vaultPath
         let inboxKey = settings.vaultPath + "|inbox"
-        draft = settings.libraryWorkspaceDrafts[inboxKey] ?? settings.libraryDraftText
-        draftTag = settings.libraryDraftTag
-        settings.$vaultPath.combineLatest(settings.$dailyFolderName, settings.$dailyFileDateFormat, settings.$threadConfigs)
+        draft = settings.libraryWorkspaceDrafts[inboxKey] ?? ""
+        settings.$vaultPath
             .dropFirst()
             .debounce(for: .milliseconds(200), scheduler: DispatchQueue.main)
             .sink { [weak self] _ in self?.reload() }
@@ -143,7 +135,7 @@ final class MemoLibraryModel: ObservableObject {
         if draftRoot != settings.vaultPath { resetLibrary() }
         if isLoading { needsReload = true; return }
         guard settings.hasValidVaultPath else {
-            records = []; filteredRecords = []; tagTree = []
+            records = []; filteredRecords = []
             folders = []; documents = []; selectedRecord = nil; documentResults = []; documentSearchIndex = [:]
             hasLoaded = true
             return
@@ -163,7 +155,6 @@ final class MemoLibraryModel: ObservableObject {
                     self.documentSearchIndex = snapshot.documentSearchIndex
                     if self.records != snapshot.records {
                         self.records = snapshot.records
-                        self.tagTree = MemoTagNode.tree(counts: snapshot.tagCounts)
                     }
                     let warning = snapshot.warnings.isEmpty ? nil : snapshot.warnings.joined(separator: "；")
                     if self.warning != warning { self.warning = warning }
@@ -191,12 +182,7 @@ final class MemoLibraryModel: ObservableObject {
         isSaving = true
         defer { isSaving = false }
         do {
-            let matchingSection = settings.sections.first { $0.title == draftTag }
-            let section = matchingSection ?? settings.sections.first ?? .note
-            var content = text
-            if let tag = draftTag, matchingSection == nil, !MemoTags.extract(from: text).contains(tag) {
-                content += "\n\n#\(tag)"
-            }
+            let content = text
             // A selected file is a record container; source editing is a separate draft.
             let destination: URL
             if let document = openedDocument {
@@ -211,27 +197,15 @@ final class MemoLibraryModel: ObservableObject {
                 documentConflict = false
                 updateDocumentProjection(updated, at: document)
                 updateFilter()
-            } else if case .project(let directory) = selection {
-                guard directory.isInside(rootURL), FileManager.default.fileExists(atPath: directory.path) else { throw LibraryEditError.unsupported }
-                let thread = ThreadConfig(name: directory.lastPathComponent, targetFile: directory.appendingPathComponent("记录.md").path)
-                let writer = ThreadWriter(settings: settings)
-                destination = try writer.threadFileURL(for: thread)
-                try writer.save(text: content, to: thread, now: now)
+            } else if case .project = selection {
+                throw LibraryEditError.unsupported
             } else {
-                let writer = DailyNoteWriter(settings: LibraryWriteSettings(settings: settings))
+                let writer = DailyNoteWriter(settings: settings)
                 destination = try writer.dailyNoteFileURL(for: now)
-                try writer.save(text: content, to: section, now: now)
+                try writer.saveCapture(text: content, now: now)
             }
             lastSavedURL = destination
-            let savedTag = draftTag
             draft = ""
-            if openedDocument == nil {
-                switch selection {
-                case .project, .inbox: break
-                default: selection = savedTag.map(MemoFilter.tag) ?? .all
-                }
-            }
-            draftTag = selection.tag
             saveError = nil
             NotificationCenter.default.post(name: .traceNotesChanged, object: nil)
             return true
@@ -301,6 +275,7 @@ final class MemoLibraryModel: ObservableObject {
     }
 
     private func resetLibrary() {
+        catalogGeneration += 1
         var drafts = settings.libraryWorkspaceDrafts
         drafts[currentDraftKey] = draft
         settings.libraryWorkspaceDrafts = drafts
@@ -308,10 +283,9 @@ final class MemoLibraryModel: ObservableObject {
         draftRoot = settings.vaultPath
         selection = .all
         draft = drafts[draftKey(.all)] ?? ""
-        draftTag = nil
         openedDocument = nil; documentConflict = false; documentRecords = []; documentBody = ""; documentViewMode = "records"; selectedRecord = nil; expandedFolders = []
         folders = []; documents = []; records = []; filteredRecords = []; documentResults = []; documentSearchIndex = [:]
-        tagTree = []; warning = nil
+        warning = nil
         query = ""; hasLoaded = false
         isChangingLibrary = false
         restoreNavigation()
@@ -337,7 +311,6 @@ final class MemoLibraryModel: ObservableObject {
         selectedRecord = nil
         selection = filter
         draft = drafts[draftKey(filter)] ?? ""
-        draftTag = filter.tag
         isChangingLibrary = false
         query = ""
         updateFilter()
@@ -396,7 +369,6 @@ final class MemoLibraryModel: ObservableObject {
             documentDiskSnapshot = text; documentDiskExists = exists
             documentText = savedDraft ?? text
             draft = drafts[documentCaptureKey(url)] ?? ""
-            draftTag = nil
             documentConflict = savedDraft != nil && documentSnapshot != text
             isChangingLibrary = false
             query = ""
@@ -412,13 +384,11 @@ final class MemoLibraryModel: ObservableObject {
     }
 
     private func updateDocumentProjection(_ text: String, at url: URL) {
-        let configuration = MemoLibraryConfiguration(settings: settings)
         let kind: MemoFileKind
         if url.isInside(inboxURL) { kind = .daily }
-        else if let thread = configuration.threads.first(where: { $0.url.standardizedFileURL.resolvingSymlinksInPath() == url }) { kind = .thread(thread.name) }
-        else { kind = .thread(url.deletingPathExtension().lastPathComponent) }
+        else { kind = .document(url.deletingPathExtension().lastPathComponent) }
         let projection = MarkdownMemoReader().projection(in: text, fileURL: url, kind: kind,
-            fallbackDate: .distantPast, sectionTitles: Set(settings.sectionTitles + NoteSection.defaultTitles + NoteSection.legacyDefaultTitles))
+            fallbackDate: .distantPast)
         documentRecords = projection.records.sorted { $0.date == $1.date ? $0.sourceOrder > $1.sourceOrder : $0.date > $1.date }
         documentBody = projection.documentBody
     }
@@ -593,31 +563,15 @@ final class MemoLibraryModel: ObservableObject {
             if let previous = relocatedDrafts[target], previous != value { throw EntryError.draftExists }
             relocatedDrafts[target] = value
         }
-        // Forecast the thread routes and record identities before committing any filesystem changes.
-        var threads = settings.threadConfigs
-        let oldConfiguration = MemoLibraryConfiguration(settings: settings)
-        for index in threads.indices {
-            let original = threads[index].targetFile
-            let target = original.hasPrefix("/") ? URL(fileURLWithPath: original) : rootURL.appendingPathComponent(original)
-            let moved = LibraryEntryManager.relocated(target, from: plan.old, to: plan.new)
-            if moved != target {
-                if original.hasPrefix("/") { threads[index].targetFile = moved.path }
-                else { threads[index].targetFile = String(moved.path.dropFirst(rootDirectoryID.count + 1)) }
-            }
-        }
+        // Forecast record identities before committing any filesystem changes.
         func kind(_ target: URL) -> MemoFileKind {
-            if target.isInside(inboxURL) { return .daily }
-            if let thread = oldConfiguration.threads.first(where: {
-                LibraryEntryManager.relocated($0.url, from: plan.old, to: plan.new).standardizedFileURL.resolvingSymlinksInPath() == target
-            }) { return .thread(thread.name) }
-            return .thread(target.deletingPathExtension().lastPathComponent)
+            target.isInside(inboxURL) ? .daily : .document(target.deletingPathExtension().lastPathComponent)
         }
         var projections: [URL: [MemoRecord]] = [:]
         for source in Set(oldRecords.map(\.fileURL)) where source.isInside(plan.old) {
             let target = LibraryEntryManager.relocated(source, from: plan.old, to: plan.new)
             if let text = try? String(contentsOf: source, encoding: .utf8) {
-                projections[target] = MarkdownMemoReader().projection(in: text, fileURL: target, kind: kind(target), fallbackDate: .distantPast,
-                    sectionTitles: oldConfiguration.sectionTitles).records
+                projections[target] = MarkdownMemoReader().projection(in: text, fileURL: target, kind: kind(target), fallbackDate: .distantPast).records
             }
         }
         for record in oldRecords where record.fileURL.isInside(plan.old) {
@@ -632,7 +586,6 @@ final class MemoLibraryModel: ObservableObject {
         }
         try LibraryEntryManager.apply(plan)
         settings.libraryProjectDefaults = defaults
-        settings.threadConfigs = threads
         settings.libraryWorkspaceDrafts = relocatedDrafts
         let oldSelected = selectedRecord
         isChangingLibrary = true
@@ -706,28 +659,4 @@ private struct LibraryImageSettings: ClipboardImageWritingSettingsProviding {
     let dailyFolderName = ""
     let imageAssetsFolderName: String
     let hasValidVaultPath: Bool
-}
-
-private struct LibraryWriteSettings: DailyNoteSettingsProviding {
-    let vaultPath: String
-    let dailyFolderName: String
-    let dailyFileDateFormat: String
-    let dailyEntryThemePreset: DailyEntryThemePreset
-    let markdownEntrySeparatorStyle: MarkdownEntrySeparatorStyle
-    let sectionTitles: [String]
-    let noteWriteMode = NoteWriteMode.dimension
-
-    init(settings: AppSettings) {
-        vaultPath = settings.vaultPath
-        dailyFolderName = settings.dailyFolderName
-        dailyFileDateFormat = settings.dailyFileDateFormat
-        dailyEntryThemePreset = settings.dailyEntryThemePreset
-        markdownEntrySeparatorStyle = settings.markdownEntrySeparatorStyle
-        sectionTitles = settings.sectionTitles
-    }
-
-    func title(for section: NoteSection) -> String {
-        sectionTitles.indices.contains(section.index) ? sectionTitles[section.index] : section.title
-    }
-    func header(for section: NoteSection) -> String { "# \(title(for: section))" }
 }

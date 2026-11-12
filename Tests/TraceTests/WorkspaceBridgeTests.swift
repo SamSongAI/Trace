@@ -16,9 +16,6 @@ final class WorkspaceBridgeTests: XCTestCase {
         suite = "Trace.BridgeTests." + UUID().uuidString
         settings = AppSettings(defaults: UserDefaults(suiteName: suite)!)
         settings.vaultPath = root.path
-        settings.dailyFolderName = "Daily"
-        settings.dailyFileDateFormat = "yyyy-MM-dd"
-        settings.dailyEntryThemePreset = .plainTextTimestamp
         model = MemoLibraryModel(settings: settings)
         bridge = WorkspaceCoordinator(settings: settings, model: model, onPiConfiguration: {},
                                       pi: LibraryPiModel(storageDirectory: root.appendingPathComponent("sessions")))
@@ -256,14 +253,12 @@ final class WorkspaceBridgeTests: XCTestCase {
     func testProjectRouteUsesProjectWriterWithoutChangingNativeCaptureMode() throws {
         let project = root.appendingPathComponent("项目")
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
-        let originalMode = settings.noteWriteMode
         XCTAssertEqual(request(type: "navigate", payload: ["kind": "project", "id": project.path])["ok"] as? Bool, true)
         XCTAssertEqual(bridge.currentRouteID, project.appendingPathComponent("记录.md").path)
         XCTAssertEqual(FileManager.default.fileExists(atPath: project.appendingPathComponent("记录.md").path), false)
         XCTAssertEqual(request(type: "createRecord", payload: ["text": "项目想法", "requestID": UUID().uuidString,
                                                                   "routeID": bridge.currentRouteID])["ok"] as? Bool, true)
         XCTAssertEqual(model.lastSavedURL, project.appendingPathComponent("记录.md"))
-        XCTAssertEqual(settings.noteWriteMode, originalMode)
     }
 
     func testDelayedDraftCannotOverwriteNewProjectDraft() throws {
@@ -294,11 +289,11 @@ final class WorkspaceBridgeTests: XCTestCase {
         let original = "# 旧记录\n\n## 2026-08-31 15:42\n\n不应出现在新库的记录\n"
         try original.write(to: oldFile, atomically: true, encoding: .utf8)
         settings.vaultPath = fresh.path
-        settings.threadConfigs = [ThreadConfig(name: "旧来源", targetFile: oldFile.path, order: 0)]
         // Also cover an old daily-folder setting escaping the chosen library.
-        settings.dailyFolderName = "../旧库"
-        let configuration = MemoLibraryConfiguration(settings: settings)
-        XCTAssertEqual(configuration.threads.count, 0)
+        let legacy = UserDefaults(suiteName: suite)!
+        legacy.set("../旧库", forKey: "trace.dailyFolderName")
+        legacy.set(try JSONSerialization.data(withJSONObject: [["name": "旧来源", "targetFile": oldFile.path, "order": 0]]), forKey: "trace.threadConfigs")
+        let configuration = MemoLibraryConfiguration(settings: AppSettings(defaults: legacy))
         let snapshot = MemoLibraryScanner().scan(configuration)
         XCTAssertEqual(snapshot.records.count, 0)
         XCTAssertEqual(snapshot.documentSearchIndex.count, 0)
@@ -306,8 +301,6 @@ final class WorkspaceBridgeTests: XCTestCase {
         // Absolute paths inside the selected library remain compatible.
         let local = fresh.appendingPathComponent("本地.md")
         try original.write(to: local, atomically: true, encoding: .utf8)
-        settings.dailyFolderName = "Daily"
-        settings.threadConfigs.append(ThreadConfig(name: "本地", targetFile: local.path, order: 1))
         let localSnapshot = MemoLibraryScanner().scan(MemoLibraryConfiguration(settings: settings))
         XCTAssertEqual(localSnapshot.records.count, 1)
         XCTAssertEqual(localSnapshot.records.first?.fileURL.path, local.resolvingSymlinksInPath().path)
@@ -556,7 +549,6 @@ final class WorkspaceBridgeTests: XCTestCase {
         let old = folder.appendingPathComponent("旧文档.md"), new = folder.appendingPathComponent("新文档.md")
         let original = "# 计划\n\n## 2026-11-11 10:00\n\n原始记录正文\n"
         try original.write(to: old, atomically: true, encoding: .utf8)
-        settings.threadConfigs = [ThreadConfig(name: "预设", targetFile: "项目/旧文档.md")]
         _ = request(type: "openDocument", payload: ["id": old.path])
         let record = try XCTUnwrap((bridge.snapshot()["records"] as? [[String: Any]])?.first)
         let recordID = try XCTUnwrap(record["id"] as? String)
@@ -575,7 +567,6 @@ final class WorkspaceBridgeTests: XCTestCase {
         XCTAssertEqual(FileManager.default.fileExists(atPath: old.path), false)
         XCTAssertEqual((bridge.snapshot()["document"] as? [String: Any])?["viewMode"] as? String, "source")
         XCTAssertEqual((bridge.snapshot()["records"] as? [[String: Any]])?.first?["draftText"] as? String, "未保存的卡片修改")
-        XCTAssertEqual(settings.threadConfigs.first?.targetFile, "项目/新文档.md")
         XCTAssertEqual(request(type: "renameEntry", payload: payload)["ok"] as? Bool, true)
         XCTAssertEqual(request(type: "saveDocument", payload: ["id": new.path, "text": sourceDraft])["ok"] as? Bool, true)
         XCTAssertEqual(try String(contentsOf: new, encoding: .utf8), sourceDraft)

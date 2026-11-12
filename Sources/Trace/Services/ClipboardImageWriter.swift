@@ -59,10 +59,12 @@ final class ClipboardImageWriter {
         let assetsName = assetsFolder.isEmpty ? "assets" : assetsFolder
 
         let vaultURL = URL(fileURLWithPath: trimmedVaultPath, isDirectory: true)
-        return vaultURL
+        let target = vaultURL
             .appendingPathComponent(settings.dailyFolderName, isDirectory: true)
             .appendingPathComponent(assetsName, isDirectory: true)
             .appendingPathComponent(dayFolderString(for: date), isDirectory: true)
+        guard target.isWritableTargetInside(vaultURL) else { throw ClipboardImageWriterError.invalidVaultPath }
+        return target
     }
 
     private func pngData(from image: NSImage) throws -> Data {

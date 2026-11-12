@@ -14,8 +14,6 @@ final class LibraryWorkspaceTests: XCTestCase {
         suite = "Trace.WorkspaceTests.\(UUID().uuidString)"
         settings = AppSettings(defaults: UserDefaults(suiteName: suite)!)
         settings.vaultPath = root.path
-        settings.dailyFileDateFormat = "yyyy-MM-dd"
-        settings.dailyEntryThemePreset = .plainTextTimestamp
     }
 
     override func tearDownWithError() throws {
@@ -85,13 +83,11 @@ final class LibraryWorkspaceTests: XCTestCase {
     }
 
     func testEditingPreservesTimestampAndOtherRecordsInEveryExistingStyle() throws {
-        for style in DailyEntryThemePreset.allCases {
-            settings.dailyEntryThemePreset = style
-            let writer = DailyNoteWriter(settings: settings)
-            let now = Date(timeIntervalSince1970: 1_800_000_000 + Double(style.rawValue.count) * 86400)
-            try writer.save(text: "第一条\n保留结构", to: .note, now: now)
-            try writer.save(text: "第二条不变", to: .note, now: now.addingTimeInterval(60))
-            let url = try writer.dailyNoteFileURL(for: now)
+        for style in LegacyMarkdownFixture.allCases {
+            let now = Date()
+            let url = root.appendingPathComponent("legacy.md")
+            let fixture = "# Note\n\n" + style.daily("第一条\n保留结构") + style.daily("第二条不变", stamp: "2026-10-16 10:01")
+            try fixture.write(to: url, atomically: true, encoding: .utf8)
             let original = try String(contentsOf: url, encoding: .utf8)
             let record = try XCTUnwrap(MarkdownMemoReader().records(in: original, fileURL: url, kind: .daily, fallbackDate: now).first(where: { $0.text.contains("第一条") }))
             try LibraryFileEditor.replace(record, with: "修改后的内容")
@@ -135,11 +131,9 @@ final class LibraryWorkspaceTests: XCTestCase {
     }
 
     func testSingleLineQuoteRemainsQuotedWhenEditedToMultipleLines() throws {
-        settings.dailyEntryThemePreset = .markdownQuote
         let now = Date(timeIntervalSince1970: 1_800_000_000)
-        let writer = DailyNoteWriter(settings: settings)
-        try writer.save(text: "单行引用", to: .note, now: now)
-        let url = try writer.dailyNoteFileURL(for: now)
+        let url = root.appendingPathComponent("quote.md")
+        try LegacyMarkdownFixture.quoted.daily("单行引用").write(to: url, atomically: true, encoding: .utf8)
         let original = try String(contentsOf: url, encoding: .utf8)
         let record = try XCTUnwrap(MarkdownMemoReader().records(in: original, fileURL: url, kind: .daily, fallbackDate: now).first)
         try LibraryFileEditor.replace(record, with: "第一行\n第二行")

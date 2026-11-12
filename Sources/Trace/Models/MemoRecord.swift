@@ -31,11 +31,9 @@ struct MemoRecord: Identifiable, Equatable {
     func matches(query: String, filter: MemoFilter) -> Bool {
         switch filter {
         case .all: break
-        case .untagged: if !tags.isEmpty { return false }
         case .inbox(let directory), .project(let directory):
             if !fileURL.isInside(directory) { return false }
-        case .tag(let tag):
-            if !tags.contains(where: { $0 == tag || $0.hasPrefix(tag + "/") }) { return false }
+
         }
         return Self.normalized(query).split(whereSeparator: \.isWhitespace).allSatisfy { searchText.contains($0) }
     }
@@ -47,46 +45,17 @@ struct MemoRecord: Identifiable, Equatable {
 
 enum MemoFilter: Hashable {
     case all
-    case untagged
-    case tag(String)
     case inbox(URL)
     case project(URL)
 
     var title: String {
         switch self {
         case .all: return "全部记录"
-        case .untagged: return "无标签"
-        case .tag(let tag): return tag.replacingOccurrences(of: "/", with: " / ")
         case .inbox: return "随手记"
         case .project(let directory): return directory.lastPathComponent
         }
     }
 
-    var tag: String? {
-        if case .tag(let tag) = self { return tag }
-        return nil
-    }
-}
-
-struct MemoTagNode: Identifiable {
-    let path: String
-    let count: Int
-    let children: [MemoTagNode]
-    var id: String { path }
-    var name: String { path.components(separatedBy: "/").last ?? path }
-
-    static func tree(counts: [String: Int], parent: String = "") -> [MemoTagNode] {
-        var descendants: [String: [String]] = [:]
-        for path in counts.keys where !path.isEmpty {
-            let ancestor = path.components(separatedBy: "/").dropLast().joined(separator: "/")
-            descendants[ancestor, default: []].append(path)
-        }
-        func nodes(under ancestor: String) -> [MemoTagNode] {
-            (descendants[ancestor] ?? []).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-                .map { path in MemoTagNode(path: path, count: counts[path] ?? 0, children: nodes(under: path)) }
-        }
-        return nodes(under: parent)
-    }
 }
 
 enum MemoTags {

@@ -30,9 +30,6 @@ enum AppLanguage: String, CaseIterable, Identifiable {
 enum SettingKeys {
     static let language = "trace.language"
     static let vaultPath = "trace.vaultPath"
-    static let dailyFolderName = "trace.dailyFolderName"
-    static let dailyFileDateFormat = "trace.dailyFileDateFormat"
-    static let noteWriteMode = "trace.noteWriteMode"
     static let hotKeyCode = "trace.hotKeyCode"
     static let hotKeyModifiers = "trace.hotKeyModifiers"
     static let launchAtLogin = "trace.launchAtLogin"
@@ -41,24 +38,12 @@ enum SettingKeys {
     static let panelWidth = "trace.panel.width"
     static let panelHeight = "trace.panel.height"
     static let appThemePreset = "trace.appThemePreset"
-    static let sectionTitles = "trace.sectionTitles"
-    static let sectionTitlesOrderVersion = "trace.sectionTitlesOrderVersion"
-    static let dailyEntryThemePreset = "trace.dailyEntryThemePreset"
-    static let markdownEntrySeparatorStyle = "trace.markdownEntrySeparatorStyle"
-    static let lastUsedSectionIndex = "trace.lastUsedSectionIndex"
-    static let threadConfigs = "trace.threadConfigs"
     static let draftText = "trace.draftText"
-    static let libraryDraftText = "trace.libraryDraftText"
-    static let libraryDraftTag = "trace.libraryDraftTag"
-    static let imageAssetsFolderName = "trace.imageAssetsFolderName"
 }
 
 enum LegacySettingKeys {
     static let bundleIdentifier = "com.flashnote.app"
     static let vaultPath = "flashnote.vaultPath"
-    static let dailyFolderName = "flashnote.dailyFolderName"
-    static let dailyFileDateFormat = "flashnote.dailyFileDateFormat"
-    static let noteWriteMode = "flashnote.noteWriteMode"
     static let hotKeyCode = "flashnote.hotKeyCode"
     static let hotKeyModifiers = "flashnote.hotKeyModifiers"
     static let launchAtLogin = "flashnote.launchAtLogin"
@@ -68,202 +53,6 @@ enum LegacySettingKeys {
     static let panelHeight = "flashnote.panel.height"
     static let appThemePreset = "flashnote.appThemePreset"
     static let captureAppearance = "flashnote.captureAppearance"
-    static let sectionTitles = "flashnote.sectionTitles"
-    static let sectionTitlesOrderVersion = "flashnote.sectionTitlesOrderVersion"
-    static let dailyEntryThemePreset = "flashnote.dailyEntryThemePreset"
-    static let markdownEntrySeparatorStyle = "flashnote.markdownEntrySeparatorStyle"
-    static let dailyEntryContainerStyle = "flashnote.dailyEntryContainerStyle"
-    static let dailyCardTheme = "flashnote.dailyCardTheme"
-    static let threadConfigs = "flashnote.threadConfigs"
-}
-
-enum NoteWriteMode: String, CaseIterable, Identifiable {
-    case dimension
-    case thread
-    case agent
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .dimension: return L10n.writeModeDailyTitle
-        case .thread: return L10n.writeModeThreadTitle
-        case .agent: return L10n.writeModeAgentCompact
-        }
-    }
-
-    var compactTitle: String {
-        switch self {
-        case .dimension: return L10n.writeModeDailyCompact
-        case .thread: return L10n.writeModeThreadCompact
-        case .agent: return L10n.writeModeAgentCompact
-        }
-    }
-
-    var iconName: String {
-        switch self {
-        case .dimension:
-            return "square.grid.2x2"
-        case .thread:
-            return "text.bubble"
-        case .agent:
-            return "sparkles"
-        }
-    }
-
-    var destinationTitle: String {
-        switch self {
-        case .dimension: return L10n.writeModeDailyDestination
-        case .thread: return L10n.writeModeThreadDestination
-        case .agent: return L10n.writeModeAgentCompact
-        }
-    }
-
-    var summary: String {
-        switch self {
-        case .dimension: return L10n.writeModeDailySummary
-        case .thread: return L10n.writeModeThreadSummary
-        case .agent: return L10n.writeModeAgentCompact
-        }
-    }
-
-    var targetSummary: String {
-        switch self {
-        case .dimension: return L10n.writeModeDailyTarget
-        case .thread: return L10n.writeModeThreadTarget
-        case .agent: return L10n.writeModeAgentCompact
-        }
-    }
-
-    func next() -> NoteWriteMode {
-        switch self {
-        case .dimension: return .thread
-        case .thread: return .agent
-        case .agent: return .dimension
-        }
-    }
-
-    func previous() -> NoteWriteMode {
-        switch self {
-        case .dimension: return .agent
-        case .thread: return .dimension
-        case .agent: return .thread
-        }
-    }
-}
-
-enum DailyFileDateFormat: String, CaseIterable, Identifiable {
-    case chineseFull = "yyyy M月d日 EEEE"
-    case chineseShort = "yyyy M月d日"
-    case isoDate = "yyyy-MM-dd"
-    case isoDateTime = "yyyy-MM-dd EEEE"
-    case slashDate = "yyyy/MM/dd"
-
-    var id: String { rawValue }
-
-    var title: String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.dateFormat = rawValue
-        let example = formatter.string(from: Date())
-        let label: String
-        switch self {
-        case .chineseFull: label = L10n.dateChineseWeekday
-        case .chineseShort: label = L10n.dateChinese
-        case .isoDate: label = L10n.dateNumeric
-        case .isoDateTime: label = L10n.dateNumericWeekday
-        case .slashDate: label = L10n.dateFolderHierarchy
-        }
-        return "\(label) · \(example).md"
-    }
-
-    static func resolved(fromStored value: String?) -> DailyFileDateFormat {
-        guard let value, let preset = DailyFileDateFormat(rawValue: value) else {
-            return .chineseFull
-        }
-        return preset
-    }
-}
-
-enum DailyEntryThemePreset: String, CaseIterable, Identifiable {
-    case codeBlockClassic
-    case plainTextTimestamp
-    case markdownQuote
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .codeBlockClassic: return L10n.entryCodeBlock
-        case .plainTextTimestamp: return L10n.entryPlainText
-        case .markdownQuote: return L10n.entryQuote
-        }
-    }
-
-    var explanation: String {
-        switch self {
-        case .codeBlockClassic: return L10n.entryCodeBlockHint
-        case .plainTextTimestamp: return L10n.entryPlainTextHint
-        case .markdownQuote: return L10n.entryQuoteHint
-        }
-    }
-
-    /// Resolves a stored rawValue that may reference a removed preset.
-    static func resolved(fromStored rawValue: String?) -> DailyEntryThemePreset {
-        guard let rawValue, let preset = DailyEntryThemePreset(rawValue: rawValue) else {
-            return .codeBlockClassic
-        }
-        return preset
-    }
-
-    fileprivate static func migrated(
-        from legacyContainer: LegacyDailyEntryContainerStyle,
-        legacyCardTheme: LegacyDailyCardTheme
-    ) -> DailyEntryThemePreset {
-        // All legacy callout styles map to codeBlockClassic now.
-        guard legacyContainer != .calloutCard else {
-            return .codeBlockClassic
-        }
-        return .plainTextTimestamp
-    }
-}
-
-enum MarkdownEntrySeparatorStyle: String, CaseIterable, Identifiable {
-    case none
-    case horizontalRule
-    case asteriskRule
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .none: return L10n.separatorNone
-        case .horizontalRule: return L10n.separatorHorizontalRule
-        case .asteriskRule: return L10n.separatorAsteriskRule
-        }
-    }
-
-    var markdown: String? {
-        switch self {
-        case .none:
-            return nil
-        case .horizontalRule:
-            return "---"
-        case .asteriskRule:
-            return "***"
-        }
-    }
-}
-
-private enum LegacyDailyEntryContainerStyle: String {
-    case codeBlock
-    case calloutCard
-}
-
-private enum LegacyDailyCardTheme: String {
-    case anthropic
-    case obsidianPurple
-    case slate
 }
 
 enum VaultPathValidationIssue: Equatable {
@@ -284,7 +73,6 @@ enum VaultPathValidationIssue: Equatable {
 
 final class AppSettings: ObservableObject {
     static let shared = AppSettings()
-    private static let currentSectionTitleOrderVersion = 2
     private static let defaultGlobalHotKeyCode = UInt32(kVK_ANSI_N)
     private static let defaultGlobalHotKeyModifiers = UInt32(cmdKey)
 
@@ -304,30 +92,8 @@ final class AppSettings: ObservableObject {
     }
 
 
-    @Published var dailyFolderName: String {
-        didSet {
-            defaults.set(dailyFolderName, forKey: SettingKeys.dailyFolderName)
-        }
-    }
-
-    @Published var imageAssetsFolderName: String {
-        didSet {
-            defaults.set(imageAssetsFolderName, forKey: SettingKeys.imageAssetsFolderName)
-        }
-    }
-
-    @Published var dailyFileDateFormat: String {
-        didSet {
-            defaults.set(dailyFileDateFormat, forKey: SettingKeys.dailyFileDateFormat)
-        }
-    }
-
-    @Published var noteWriteMode: NoteWriteMode {
-        didSet {
-            defaults.set(noteWriteMode.rawValue, forKey: SettingKeys.noteWriteMode)
-        }
-    }
-
+    let dailyFolderName = "Daily"
+    let imageAssetsFolderName = "assets"
 
     @Published var hotKeyCode: UInt32 {
         didSet {
@@ -359,42 +125,6 @@ final class AppSettings: ObservableObject {
         }
     }
 
-    @Published var sectionTitles: [String] {
-        didSet {
-            let normalized = Self.normalizedSectionTitles(sectionTitles)
-            if normalized != sectionTitles {
-                sectionTitles = normalized
-                return
-            }
-            defaults.set(sectionTitles, forKey: SettingKeys.sectionTitles)
-        }
-    }
-
-    @Published var dailyEntryThemePreset: DailyEntryThemePreset {
-        didSet {
-            defaults.set(dailyEntryThemePreset.rawValue, forKey: SettingKeys.dailyEntryThemePreset)
-        }
-    }
-
-    @Published var markdownEntrySeparatorStyle: MarkdownEntrySeparatorStyle {
-        didSet {
-            defaults.set(markdownEntrySeparatorStyle.rawValue, forKey: SettingKeys.markdownEntrySeparatorStyle)
-        }
-    }
-
-    @Published var threadConfigs: [ThreadConfig] {
-        didSet {
-            if let data = try? JSONEncoder().encode(threadConfigs) {
-                defaults.set(data, forKey: SettingKeys.threadConfigs)
-            }
-        }
-    }
-
-    var lastUsedSectionIndex: Int {
-        get { defaults.integer(forKey: SettingKeys.lastUsedSectionIndex) }
-        set { defaults.set(newValue, forKey: SettingKeys.lastUsedSectionIndex) }
-    }
-
     var draftText: String {
         get { defaults.string(forKey: SettingKeys.draftText) ?? "" }
         set {
@@ -404,16 +134,6 @@ final class AppSettings: ObservableObject {
                 defaults.set(newValue, forKey: SettingKeys.draftText)
             }
         }
-    }
-
-    var libraryDraftText: String {
-        get { defaults.string(forKey: SettingKeys.libraryDraftText) ?? "" }
-        set { defaults.set(newValue, forKey: SettingKeys.libraryDraftText) }
-    }
-
-    var libraryDraftTag: String? {
-        get { defaults.string(forKey: SettingKeys.libraryDraftTag) }
-        set { defaults.set(newValue, forKey: SettingKeys.libraryDraftTag) }
     }
 
     /// Explicit defaults survive a user renaming a project's initial record file.
@@ -447,11 +167,6 @@ final class AppSettings: ObservableObject {
 
         language = AppLanguage(rawValue: defaults.string(forKey: SettingKeys.language) ?? "") ?? .systemDefault
         vaultPath = defaults.string(forKey: SettingKeys.vaultPath) ?? ""
-        dailyFolderName = defaults.string(forKey: SettingKeys.dailyFolderName) ?? "Daily"
-        imageAssetsFolderName = defaults.string(forKey: SettingKeys.imageAssetsFolderName) ?? "assets"
-        dailyFileDateFormat = defaults.string(forKey: SettingKeys.dailyFileDateFormat) ?? "yyyy M月d日 EEEE"
-        noteWriteMode = NoteWriteMode(rawValue: defaults.string(forKey: SettingKeys.noteWriteMode) ?? "") ?? .dimension
-
         hotKeyCode = {
             let value = defaults.integer(forKey: SettingKeys.hotKeyCode)
             return value == 0 ? Self.defaultGlobalHotKeyCode : UInt32(value)
@@ -472,45 +187,6 @@ final class AppSettings: ObservableObject {
             appThemePreset = .defaultValue
             defaults.set(AppThemePreset.defaultValue.rawValue, forKey: SettingKeys.appThemePreset)
         }
-        let storedOrderVersion = defaults.integer(forKey: SettingKeys.sectionTitlesOrderVersion)
-        let persistedSectionTitles = defaults.stringArray(forKey: SettingKeys.sectionTitles) ?? []
-        let migratedSectionTitles = Self.migratedStoredSectionTitles(
-            persistedSectionTitles,
-            storedVersion: storedOrderVersion
-        )
-        sectionTitles = migratedSectionTitles
-        markdownEntrySeparatorStyle = MarkdownEntrySeparatorStyle(
-            rawValue: defaults.string(forKey: SettingKeys.markdownEntrySeparatorStyle) ?? ""
-        ) ?? .horizontalRule
-        if persistedSectionTitles != migratedSectionTitles {
-            defaults.set(migratedSectionTitles, forKey: SettingKeys.sectionTitles)
-        }
-        if storedOrderVersion < Self.currentSectionTitleOrderVersion {
-            defaults.set(Self.currentSectionTitleOrderVersion, forKey: SettingKeys.sectionTitlesOrderVersion)
-        }
-        let resolvedPreset = DailyEntryThemePreset.resolved(
-            fromStored: defaults.string(forKey: SettingKeys.dailyEntryThemePreset)
-        )
-        dailyEntryThemePreset = resolvedPreset
-        defaults.set(resolvedPreset.rawValue, forKey: SettingKeys.dailyEntryThemePreset)
-
-        // Thread configs
-        if let data = defaults.data(forKey: SettingKeys.threadConfigs),
-           let configs = try? JSONDecoder().decode([ThreadConfig].self, from: data) {
-            threadConfigs = configs
-        } else {
-            threadConfigs = Self.defaultThreadConfigs
-        }
-
-    }
-
-    private static var defaultThreadConfigs: [ThreadConfig] {
-        [
-            ThreadConfig(name: "想法", targetFile: "想法.md", order: 0),
-            ThreadConfig(name: "读书笔记", targetFile: "读书笔记.md", order: 1),
-            ThreadConfig(name: "产品设计", targetFile: "产品设计.md", order: 2),
-            ThreadConfig(name: "技术研究", targetFile: "技术研究.md", order: 3)
-        ]
     }
 
     var hasVaultPath: Bool {
@@ -545,26 +221,6 @@ final class AppSettings: ObservableObject {
         appThemePreset.theme
     }
 
-    var sections: [NoteSection] {
-        sectionTitles.enumerated().map { index, title in
-            NoteSection(index: index, title: title)
-        }
-    }
-
-    var canAddSection: Bool {
-        sectionTitles.count < NoteSection.maximumCount
-    }
-
-    var canRemoveSection: Bool {
-        sectionTitles.count > NoteSection.minimumCount
-    }
-
-    var defaultSection: NoteSection {
-        let saved = lastUsedSectionIndex
-        let section = saved > 0 ? NoteSection(index: saved, title: "") : nil
-        return resolvedSection(for: section)
-    }
-
     func savedPanelFrame() -> NSRect? {
         guard defaults.object(forKey: SettingKeys.panelOriginX) != nil,
               defaults.object(forKey: SettingKeys.panelOriginY) != nil,
@@ -588,120 +244,6 @@ final class AppSettings: ObservableObject {
         defaults.set(frame.size.height, forKey: SettingKeys.panelHeight)
     }
 
-    func title(for section: NoteSection) -> String {
-        guard sectionTitles.indices.contains(section.index) else { return section.title }
-        let stored = sectionTitles[section.index]
-        return stored.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? NoteSection.defaultTitle(for: section.index)
-            : stored
-    }
-
-    func header(for section: NoteSection) -> String {
-        "# \(title(for: section))"
-    }
-
-    func setTitle(_ title: String, for section: NoteSection) {
-        guard sectionTitles.indices.contains(section.index) else { return }
-        var updated = sectionTitles
-        updated[section.index] = title
-        sectionTitles = updated
-    }
-
-    func addSection() {
-        guard canAddSection else { return }
-        var updated = sectionTitles
-        updated.append(NoteSection.defaultTitle(for: updated.count))
-        sectionTitles = updated
-    }
-
-    func removeSection(_ section: NoteSection) {
-        guard canRemoveSection, sectionTitles.indices.contains(section.index) else { return }
-        var updated = sectionTitles
-        updated.remove(at: section.index)
-        sectionTitles = Self.normalizedSectionTitles(updated)
-    }
-
-    func section(atShortcutIndex index: Int) -> NoteSection? {
-        guard sections.indices.contains(index) else { return nil }
-        return sections[index]
-    }
-
-    func resolvedSection(for section: NoteSection?) -> NoteSection {
-        let availableSections = sections
-        guard !availableSections.isEmpty else {
-            return NoteSection(index: 0, title: NoteSection.defaultTitle(for: 0))
-        }
-
-        let requestedIndex = section?.index ?? 0
-        let resolvedIndex = min(max(requestedIndex, 0), availableSections.count - 1)
-        return availableSections[resolvedIndex]
-    }
-
-    func resetSectionTitlesToDefault() {
-        sectionTitles = Self.defaultSectionTitles
-    }
-
-    private static var defaultSectionTitles: [String] {
-        NoteSection.defaultTitles
-    }
-
-    private static func normalizedSectionTitles(_ titles: [String]) -> [String] {
-        let trimmed = Array(titles.prefix(NoteSection.maximumCount))
-        let sourceTitles = trimmed.isEmpty ? defaultSectionTitles : trimmed
-
-        return sourceTitles.enumerated().map { index, candidate in
-            normalizedSectionTitle(candidate, fallback: NoteSection.defaultTitle(for: index))
-        }
-    }
-
-    private static func migratedStoredSectionTitles(_ titles: [String], storedVersion: Int) -> [String] {
-        let orderMigrated = migrateLegacySectionTitleOrder(titles, storedVersion: storedVersion)
-        let titleMigrated = migrateLegacyProjectTitle(orderMigrated, storedVersion: storedVersion)
-        return normalizedSectionTitles(titleMigrated)
-    }
-
-    private static func migrateLegacySectionTitleOrder(_ titles: [String], storedVersion: Int) -> [String] {
-        guard storedVersion < currentSectionTitleOrderVersion else { return titles }
-        guard titles.count >= 5 else { return titles }
-
-        var migrated = titles
-        migrated.swapAt(3, 4)
-        return migrated
-    }
-
-    private static func migrateLegacyProjectTitle(_ titles: [String], storedVersion: Int) -> [String] {
-        guard storedVersion < currentSectionTitleOrderVersion else { return titles }
-
-        let projectIndex = NoteSection.project.index
-        guard titles.indices.contains(projectIndex) else { return titles }
-
-        let title = titles[projectIndex]
-
-        let compacted = title
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: " ", with: "")
-            .uppercased()
-
-        guard compacted == "TODO" else { return titles }
-
-        var migrated = titles
-        migrated[projectIndex] = NoteSection.defaultTitle(for: projectIndex)
-        return migrated
-    }
-
-    private static func normalizedSectionTitle(_ rawTitle: String, fallback: String) -> String {
-        let singleLine = rawTitle
-            .replacingOccurrences(of: "\r", with: " ")
-            .replacingOccurrences(of: "\n", with: " ")
-        let withoutHeadingMarks = singleLine.replacingOccurrences(
-            of: #"^#+\s*"#,
-            with: "",
-            options: .regularExpression
-        )
-        let trimmed = withoutHeadingMarks.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? fallback : trimmed
-    }
-
     private static func defaultLegacyDefaults(for defaults: UserDefaults) -> UserDefaults? {
         defaults === UserDefaults.standard ? UserDefaults(suiteName: LegacySettingKeys.bundleIdentifier) : nil
     }
@@ -711,10 +253,6 @@ final class AppSettings: ObservableObject {
         legacyDefaults: UserDefaults?
     ) {
         let legacyPairs = [
-            (SettingKeys.vaultPath, LegacySettingKeys.vaultPath),
-            (SettingKeys.dailyFolderName, LegacySettingKeys.dailyFolderName),
-            (SettingKeys.dailyFileDateFormat, LegacySettingKeys.dailyFileDateFormat),
-            (SettingKeys.noteWriteMode, LegacySettingKeys.noteWriteMode),
             (SettingKeys.hotKeyCode, LegacySettingKeys.hotKeyCode),
             (SettingKeys.hotKeyModifiers, LegacySettingKeys.hotKeyModifiers),
             (SettingKeys.launchAtLogin, LegacySettingKeys.launchAtLogin),
@@ -722,9 +260,6 @@ final class AppSettings: ObservableObject {
             (SettingKeys.panelOriginY, LegacySettingKeys.panelOriginY),
             (SettingKeys.panelWidth, LegacySettingKeys.panelWidth),
             (SettingKeys.panelHeight, LegacySettingKeys.panelHeight),
-            (SettingKeys.sectionTitles, LegacySettingKeys.sectionTitles),
-            (SettingKeys.sectionTitlesOrderVersion, LegacySettingKeys.sectionTitlesOrderVersion),
-            (SettingKeys.markdownEntrySeparatorStyle, LegacySettingKeys.markdownEntrySeparatorStyle)
         ]
 
         for (newKey, oldKey) in legacyPairs {
@@ -749,35 +284,6 @@ final class AppSettings: ObservableObject {
             }
         }
 
-        if defaults.object(forKey: SettingKeys.dailyEntryThemePreset) == nil {
-            if let legacyThemeRawValue = legacyString(
-                forKey: LegacySettingKeys.dailyEntryThemePreset,
-                in: defaults,
-                legacyDefaults: legacyDefaults
-            ), DailyEntryThemePreset(rawValue: legacyThemeRawValue) != nil {
-                defaults.set(legacyThemeRawValue, forKey: SettingKeys.dailyEntryThemePreset)
-            } else {
-                let legacyContainer = LegacyDailyEntryContainerStyle(
-                    rawValue: legacyString(
-                        forKey: LegacySettingKeys.dailyEntryContainerStyle,
-                        in: defaults,
-                        legacyDefaults: legacyDefaults
-                    ) ?? ""
-                ) ?? .codeBlock
-                let legacyCardTheme = LegacyDailyCardTheme(
-                    rawValue: legacyString(
-                        forKey: LegacySettingKeys.dailyCardTheme,
-                        in: defaults,
-                        legacyDefaults: legacyDefaults
-                    ) ?? ""
-                ) ?? .anthropic
-                let migratedPreset = DailyEntryThemePreset.migrated(
-                    from: legacyContainer,
-                    legacyCardTheme: legacyCardTheme
-                )
-                defaults.set(migratedPreset.rawValue, forKey: SettingKeys.dailyEntryThemePreset)
-            }
-        }
     }
 
     private static func migrateLegacyValueIfNeeded(

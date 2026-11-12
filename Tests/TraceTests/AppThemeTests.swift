@@ -91,9 +91,9 @@ final class AppThemeTests: XCTestCase {
 
         let settings = AppSettings(defaults: defaults, legacyDefaults: legacyDefaults, fileManager: .default)
 
-        XCTAssertEqual(settings.vaultPath, "/tmp/vault")
+        XCTAssertEqual(settings.vaultPath, "")
         XCTAssertEqual(settings.appThemePreset, .dark)
-        XCTAssertEqual(defaults.string(forKey: SettingKeys.vaultPath), "/tmp/vault")
+        XCTAssertNil(defaults.string(forKey: SettingKeys.vaultPath))
         XCTAssertEqual(defaults.string(forKey: SettingKeys.appThemePreset), AppThemePreset.dark.rawValue)
     }
 

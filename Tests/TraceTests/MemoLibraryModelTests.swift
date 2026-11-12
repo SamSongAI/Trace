@@ -8,44 +8,36 @@ final class MemoLibraryModelTests: XCTestCase {
         defer { context.cleanUp() }
         context.settings.draftText = "快捷捕获草稿"
         let model = MemoLibraryModel(settings: context.settings)
-        model.selection = .tag("产品/体验")
         model.draft = "主窗口草稿"
-        model.selection = .tag("阅读")
-        XCTAssertEqual(model.draftTag, "产品/体验")
         let restored = MemoLibraryModel(settings: context.settings)
         XCTAssertEqual(restored.draft, "主窗口草稿")
-        XCTAssertEqual(restored.draftTag, "产品/体验")
         XCTAssertEqual(context.settings.draftText, "快捷捕获草稿")
     }
 
     func testMainWindowSavesDailyMarkdownWithoutChangingQuickCaptureThreadMode() throws {
         let context = try makeContext()
         defer { context.cleanUp() }
-        context.settings.noteWriteMode = .thread
         let model = MemoLibraryModel(settings: context.settings)
-        model.selection = .tag("产品/体验")
         model.draft = "使用同一份本地数据"
         try waitForReload(model) { XCTAssertTrue(model.save()) }
-        XCTAssertEqual(context.settings.noteWriteMode, .thread)
         XCTAssertEqual(model.records.count, 1)
-        XCTAssertTrue(model.records[0].tags.contains("产品/体验"))
+        XCTAssertEqual(model.records[0].text, "使用同一份本地数据")
         XCTAssertTrue(model.records[0].fileURL.path.contains("/Daily/"))
         XCTAssertTrue(model.draft.isEmpty)
         XCTAssertEqual(model.records[0].fileURL.pathExtension, "md")
-        XCTAssertEqual(context.settings.libraryDraftText, "")
+        XCTAssertEqual(context.settings.libraryWorkspaceDrafts[context.root.path + "|inbox"], "")
         XCTAssertFalse(model.save(), "Empty or repeated submission must not duplicate a record")
     }
 
-    func testExistingClassificationTagWritesToItsOriginalSection() throws {
+    func testNewRecordsUseTimestampHeadingWithoutClassification() throws {
         let context = try makeContext()
         defer { context.cleanUp() }
         let model = MemoLibraryModel(settings: context.settings)
-        model.selection = .tag("Memo")
         model.draft = "继续使用原来的分类"
         try waitForReload(model) { XCTAssertTrue(model.save()) }
         let url = try XCTUnwrap(model.lastSavedURL)
         let content = try String(contentsOf: url, encoding: .utf8)
-        XCTAssertTrue(content.hasPrefix("# Memo\n"))
+        XCTAssertTrue(content.hasPrefix("## "))
         XCTAssertFalse(content.contains("# Note"))
         XCTAssertEqual(model.filteredRecords.first?.text, "继续使用原来的分类")
     }
@@ -60,7 +52,7 @@ final class MemoLibraryModelTests: XCTestCase {
         XCTAssertFalse(model.save())
         XCTAssertFalse(model.isSaving)
         XCTAssertNotNil(model.saveError)
-        XCTAssertEqual(context.settings.libraryDraftText, "保存失败也不能丢失")
+        XCTAssertEqual(context.settings.libraryWorkspaceDrafts[context.root.path + "|inbox"], "保存失败也不能丢失")
         XCTAssertFalse(FileManager.default.fileExists(atPath: missing))
     }
 
@@ -75,7 +67,6 @@ final class MemoLibraryModelTests: XCTestCase {
         try waitForReload(model) { controller.saveCurrentNote() }
         model.query = "快捷 设计"
         XCTAssertEqual(model.filteredRecords.count, 1)
-        model.selection = .tag("设计")
         XCTAssertEqual(model.filteredRecords.count, 1)
         model.query = "不匹配"
         XCTAssertTrue(model.filteredRecords.isEmpty)
@@ -110,9 +101,6 @@ final class MemoLibraryModelTests: XCTestCase {
         let suite = "Trace.LibraryTests.\(UUID().uuidString)"
         let settings = AppSettings(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
         settings.vaultPath = root.path
-        settings.dailyFileDateFormat = "yyyy-MM-dd"
-        settings.dailyEntryThemePreset = .plainTextTimestamp
-        settings.sectionTitles = ["Note", "Memo", "Link", "Task"]
         return Context(settings: settings, root: root, suite: suite)
     }
 }

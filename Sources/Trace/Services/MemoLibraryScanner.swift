@@ -1,38 +1,14 @@
 import Foundation
 
 struct MemoLibraryConfiguration: Equatable {
-    struct ThreadSource: Equatable {
-        let url: URL
-        let name: String
-    }
-    let dailyDirectory: URL
-    let dateFormat: String
-    let threads: [ThreadSource]
-    let sectionTitles: Set<String>
-    let rootDirectory: URL?
+    let rootDirectory: URL
+    var dailyDirectory: URL { rootDirectory.appendingPathComponent("Daily", isDirectory: true) }
 
     init(settings: AppSettings) {
-        let root = URL(fileURLWithPath: settings.vaultPath, isDirectory: true)
-        rootDirectory = root
-        let folder = settings.dailyFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
-        dailyDirectory = root.appendingPathComponent(folder.isEmpty ? "Daily" : folder, isDirectory: true)
-        dateFormat = settings.dailyFileDateFormat
-        sectionTitles = Set(settings.sectionTitles + NoteSection.defaultTitles + NoteSection.legacyDefaultTitles)
-        let writer = ThreadWriter(settings: settings)
-        threads = settings.threadConfigs.compactMap { thread in
-            guard let url = try? writer.threadFileURL(for: thread), url.isInside(root) else { return nil }
-            return ThreadSource(url: url, name: thread.name)
-        }
+        rootDirectory = URL(fileURLWithPath: settings.vaultPath, isDirectory: true)
     }
 
-    init(dailyDirectory: URL, dateFormat: String = "yyyy-MM-dd", threads: [ThreadSource] = [],
-         sectionTitles: Set<String> = Set(NoteSection.defaultTitles + NoteSection.legacyDefaultTitles)) {
-        self.dailyDirectory = dailyDirectory
-        self.dateFormat = dateFormat
-        self.threads = threads
-        self.sectionTitles = sectionTitles
-        rootDirectory = nil
-    }
+    init(rootDirectory: URL) { self.rootDirectory = rootDirectory }
 }
 
 struct MemoLibrarySnapshot {
@@ -42,18 +18,6 @@ struct MemoLibrarySnapshot {
     var documents: [URL] = []
     var documentSearchIndex: [URL: String] = [:]
 
-    var tagCounts: [String: Int] {
-        var counts: [String: Int] = [:]
-        for record in records {
-            var paths = Set<String>()
-            for tag in record.tags {
-                let parts = tag.components(separatedBy: "/")
-                for length in 1...parts.count { paths.insert(parts.prefix(length).joined(separator: "/")) }
-            }
-            for path in paths { counts[path, default: 0] += 1 }
-        }
-        return counts
-    }
 }
 
 /// Confined to the store's serial queue. File metadata avoids re-parsing unchanged notes.
@@ -76,9 +40,9 @@ final class MemoLibraryScanner {
         var snapshot = MemoLibrarySnapshot()
         var sources: [URL: MemoFileKind] = [:]
         var enumerationFailed = false
-        // Legacy absolute destinations must never expand the selected library's read scope.
+        // Every source belongs to the selected library.
         func allowed(_ url: URL) -> Bool {
-            configuration.rootDirectory.map { url.isInside($0) } ?? true
+            url.isInside(configuration.rootDirectory)
         }
         if allowed(configuration.dailyDirectory), fileManager.fileExists(atPath: configuration.dailyDirectory.path) {
             let enumerator = fileManager.enumerator(at: configuration.dailyDirectory,
@@ -96,11 +60,9 @@ final class MemoLibraryScanner {
             }
         }
         if enumerationFailed { snapshot.warnings.append("部分每日笔记无法读取，请检查文件访问权限。") }
-        for thread in configuration.threads where allowed(thread.url) && fileManager.fileExists(atPath: thread.url.path) {
-            sources[thread.url.standardizedFileURL.resolvingSymlinksInPath()] = .thread(thread.name)
-        }
         var documentSources = Set<URL>()
-        if let root = configuration.rootDirectory {
+        do {
+            let root = configuration.rootDirectory
             let catalog = LibraryWorkspace.folders(at: root, excluding: configuration.dailyDirectory)
             snapshot.folders = catalog.folders
             snapshot.documents = catalog.files
@@ -110,7 +72,7 @@ final class MemoLibraryScanner {
             }
             catalog.folders.forEach(add)
             catalog.files.forEach { documentSources.insert($0.standardizedFileURL.resolvingSymlinksInPath()) }
-            for url in documentSources where sources[url] == nil { sources[url] = .thread(url.deletingPathExtension().lastPathComponent) }
+            for url in documentSources where sources[url] == nil { sources[url] = .document(url.deletingPathExtension().lastPathComponent) }
         }
         for (url, kind) in sources {
             guard allowed(url) else { continue }
@@ -125,11 +87,11 @@ final class MemoLibraryScanner {
                     let markdown = try String(contentsOf: url, encoding: .utf8)
                     let searchText = documentSources.contains(url) ? MemoRecord.normalized(url.lastPathComponent + "\n" + markdown) : ""
                     if documentSources.contains(url) { snapshot.documentSearchIndex[url] = searchText }
-                    let date = fallbackDate(for: url, configuration: configuration) ?? modified
+                    let date = modified
                     // A file contributes only explicit timestamped captures, never a synthetic date for prose.
                     // The same parser accepts legacy daily footers and explicit record headings in any file.
                     let records = MarkdownMemoReader().projection(in: markdown, fileURL: url, kind: kind,
-                        fallbackDate: date, sectionTitles: configuration.sectionTitles).records
+                        fallbackDate: date).records
                     cache[url] = CachedFile(modified: modified, size: size, kind: kind, records: records, searchText: searchText)
                     snapshot.records += records
                 }
@@ -147,14 +109,4 @@ final class MemoLibraryScanner {
         return snapshot
     }
 
-    private func fallbackDate(for url: URL, configuration: MemoLibraryConfiguration) -> Date? {
-        let root = configuration.dailyDirectory.standardizedFileURL.path + "/"
-        guard url.path.hasPrefix(root) else { return nil }
-        let name = String(url.deletingPathExtension().path.dropFirst(root.count))
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.dateFormat = configuration.dateFormat
-        formatter.isLenient = false
-        return formatter.date(from: name)
-    }
 }

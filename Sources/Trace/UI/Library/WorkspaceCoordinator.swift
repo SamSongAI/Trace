@@ -288,8 +288,6 @@ final class WorkspaceCoordinator: NSObject, WKScriptMessageHandlerWithReply {
         case .project(let url): return url.path
         case .inbox: return "inbox"
         case .all: return "all"
-        case .tag(let tag): return "tag:" + tag
-        case .untagged: return "untagged"
         }
     }
 
