@@ -77,13 +77,8 @@ export function visibleDocumentBody(body: string | undefined, document: Pick<Doc
   return title === filename || title === parent ? '' : original;
 }
 
-/** Creation targets the current file's directory, a project folder, or the library root. */
-export function creationDirectory(route: Route, rootDirectoryID: string, workspaceName: string, managementParentID?: string): { id: string; name: string } {
-  let id = managementParentID || rootDirectoryID;
-  if (!managementParentID) {
-    if (route.kind === 'document' && route.id) id = route.id.slice(0, route.id.lastIndexOf('/')) || '/';
-    else if (route.kind === 'project' && route.id) id = route.id;
-  }
-  const relative = id.startsWith(rootDirectoryID + '/') ? id.slice(rootDirectoryID.length + 1) : id.split('/').filter(Boolean).at(-1);
-  return { id, name: id === rootDirectoryID ? '笔记库' : relative || workspaceName };
+/** Creation is scoped by the clicked entry point, never by the current document. */
+export function creationDirectory(rootDirectoryID: string, parentID = rootDirectoryID): { id: string; name: string } {
+  const relative = parentID.startsWith(rootDirectoryID + '/') ? parentID.slice(rootDirectoryID.length + 1) : '';
+  return { id: parentID, name: parentID === rootDirectoryID ? '笔记库根目录' : relative };
 }

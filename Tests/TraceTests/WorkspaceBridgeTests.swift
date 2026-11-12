@@ -454,6 +454,21 @@ final class WorkspaceBridgeTests: XCTestCase {
         XCTAssertEqual(model.lastSavedURL, file)
     }
 
+    func testExplicitCreationParentWinsOverSelectedNestedDocument() throws {
+        let nested = root.appendingPathComponent("已有项目/内层")
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        XCTAssertEqual(request(type: "createDocument", payload: ["parentID": nested.path, "name": "原记录"])["ok"] as? Bool, true)
+        XCTAssertEqual(request(type: "createFolder", payload: ["parentID": root.path, "name": "新项目"])["ok"] as? Bool, true)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("新项目").path))
+        XCTAssertEqual(FileManager.default.fileExists(atPath: nested.appendingPathComponent("新项目").path), false)
+        // Explicit context-menu target remains authoritative even after navigation changed.
+        XCTAssertEqual(request(type: "createFolder", payload: ["parentID": nested.path, "name": "子文件夹"])["ok"] as? Bool, true)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: nested.appendingPathComponent("子文件夹").path))
+        XCTAssertEqual(request(type: "createDocument", payload: ["parentID": nested.appendingPathComponent("子文件夹").path, "name": "想法"])["ok"] as? Bool, true)
+        XCTAssertEqual(request(type: "createRecord", payload: ["text": "写入指定层级", "requestID": UUID().uuidString])["ok"] as? Bool, true)
+        XCTAssertEqual(model.lastSavedURL, nested.appendingPathComponent("子文件夹/想法.md"))
+    }
+
     func testCreatesNestedFolderAndRejectsInvalidNamesWithoutOverwriting() throws {
         let parent = root.appendingPathComponent("外层")
         try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)

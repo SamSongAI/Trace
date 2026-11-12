@@ -377,8 +377,8 @@ export function App() {
   const isDocument = !!snapshot.document;
   const isSource = documentPresentation(snapshot.document) === 'source';
   const documentBody = visibleDocumentBody(snapshot.documentBody, snapshot.document, snapshot.recordCount);
-  const creationTarget = creationDirectory(route, snapshot.rootDirectoryID ?? snapshot.scopeID, snapshot.workspaceName, snapshot.managementParentID);
-  const entryTitle = entryAction?.type === 'renameEntry' ? '重命名' : entryAction?.type === 'createDocument' ? '新建文档' : '新建文件夹';
+  const creationTarget = creationDirectory(snapshot.rootDirectoryID);
+  const entryTitle = entryAction?.type === 'renameEntry' ? '重命名' : entryAction?.type === 'createDocument' ? '新建文档' : entryAction?.parentID === snapshot.rootDirectoryID ? '新建项目' : '新建子文件夹';
 
   return <div className={`workspace ${sidebarVisible ? '' : 'sidebar-hidden'} ${piVisible ? 'pi-open' : ''}`} style={theme}>
     {sidebarVisible && <aside className="sidebar" aria-label="笔记库导航">
@@ -398,10 +398,10 @@ export function App() {
         <Button className={`nav-row ${route.kind === 'inbox' && !isDocument ? 'active' : ''}`} onClick={() => void navigate({ kind: 'inbox' })}><Inbox size={16} /><span>随手记</span></Button>
       </nav>
       <div className="section-title"><span>项目</span><Menu.Root>
-        <Menu.Trigger className="icon-button" aria-label="新建文档或文件夹" title="新建文档或文件夹" disabled={navigating || !snapshot.hasLibrary}><Plus size={15} /></Menu.Trigger>
+        <Menu.Trigger className="icon-button" aria-label="在根目录新建" title="在根目录新建" disabled={navigating || !snapshot.hasLibrary}><Plus size={15} /></Menu.Trigger>
         <Menu.Portal><Menu.Positioner className="menu-positioner" side="bottom" align="start" sideOffset={5}><Menu.Popup className="menu-popup">
           <Menu.Item className="menu-item" onClick={() => openEntryDialog({ type: 'createDocument', parentID: creationTarget.id, targetName: creationTarget.name, isFile: true })}><FileText size={14} />新建文档</Menu.Item>
-          <Menu.Item className="menu-item" onClick={() => openEntryDialog({ type: 'createFolder', parentID: creationTarget.id, targetName: creationTarget.name })}><FolderIcon size={14} />新建文件夹</Menu.Item>
+          <Menu.Item className="menu-item" onClick={() => openEntryDialog({ type: 'createFolder', parentID: creationTarget.id, targetName: creationTarget.name })}><FolderIcon size={14} />新建项目</Menu.Item>
         </Menu.Popup></Menu.Positioner></Menu.Portal>
       </Menu.Root></div>
       <div className="folder-scroll">
@@ -500,7 +500,7 @@ export function App() {
     <Dialog.Root open={!!entryAction} onOpenChange={open => { if (!open && !navigating) setEntryAction(null); }}>
       <Dialog.Portal><Dialog.Backdrop className="dialog-backdrop" /><Dialog.Popup className="dialog-popup" initialFocus={entryInput}>
         <Dialog.Title className="dialog-title">{entryTitle}</Dialog.Title>
-        <Dialog.Description className="dialog-description">{entryAction?.type === 'renameEntry' ? entryAction.targetName : `位置：${entryAction?.targetName ?? ''}`}</Dialog.Description>
+        <Dialog.Description className="dialog-description">{entryAction?.type === 'renameEntry' ? entryAction.targetName : `位置：${entryAction?.parentID ? creationDirectory(snapshot.rootDirectoryID, entryAction.parentID).name : ''}`}</Dialog.Description>
         <form onSubmit={event => { event.preventDefault(); void submitEntry(); }}>
           <input ref={entryInput} onKeyDown={event => { if (event.key === 'Enter' && (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) { event.preventDefault(); event.stopPropagation(); } }} className="project-input" value={entryName} onChange={event => { setEntryName(event.target.value); setEntryError(null); }} onFocus={event => {
             const value = event.currentTarget.value;

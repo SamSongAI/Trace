@@ -13,20 +13,11 @@ describe('save acknowledgements', () => {
 });
 
 describe('file tree creation targets', () => {
-  it('creates beside the selected file rather than inside a file path', () => {
-    expect(creationDirectory({ kind: 'document', id: '/notes/Trace/想法.md', title: '想法.md' }, '/notes', '我的笔记')).toEqual({ id: '/notes/Trace', name: 'Trace' });
-    expect(creationDirectory({ kind: 'document', id: '/notes/想法.md', title: '想法.md' }, '/notes', '我的笔记')).toEqual({ id: '/notes', name: '笔记库' });
+  it('defaults the global entry point to the library root', () => {
+    expect(creationDirectory('/notes')).toEqual({ id: '/notes', name: '笔记库根目录' });
   });
-
-  it('uses the actual selected folder or root independently from selected records', () => {
-    expect(creationDirectory({ kind: 'project', id: '/notes/Trace/设计', title: '设计' }, '/notes', '我的笔记')).toEqual({ id: '/notes/Trace/设计', name: 'Trace/设计' });
-    expect(creationDirectory({ kind: 'all', title: '全部记录' }, '/notes', '我的笔记')).toEqual({ id: '/notes', name: '笔记库' });
-    expect(creationDirectory({ kind: 'inbox', title: '随手记' }, '/notes', '我的笔记')).toEqual({ id: '/notes', name: '笔记库' });
-  });
-
-  it('uses the native management target so daily files cannot create hidden tree entries', () => {
-    expect(creationDirectory({ kind: 'document', id: '/notes/Daily/2026-11-11.md', title: '2026-11-11.md' }, '/notes', '我的笔记', '/notes')).toEqual({ id: '/notes', name: '笔记库' });
-    expect(creationDirectory({ kind: 'document', id: '/notes/Trace/记录.md', title: '记录.md' }, '/notes', '我的笔记', '/notes/Trace')).toEqual({ id: '/notes/Trace', name: 'Trace' });
+  it('creates a child only for an explicitly targeted folder', () => {
+    expect(creationDirectory('/notes', '/notes/Trace/设计')).toEqual({ id: '/notes/Trace/设计', name: 'Trace/设计' });
   });
 });
 
