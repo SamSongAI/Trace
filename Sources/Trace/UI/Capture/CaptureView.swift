@@ -33,7 +33,7 @@ struct CaptureView: View {
             CaptureTextEditor(
                 text: $viewModel.text,
                 isFocused: $inputFocused,
-                placeholder: "记下此刻的想法…  (⌘↵ 保存)",
+                placeholder: "记下此刻的想法…",
                 theme: settings.appTheme.editor,
                 onPasteImages: onPasteImages
             )
