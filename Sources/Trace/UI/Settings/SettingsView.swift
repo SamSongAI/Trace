@@ -13,7 +13,6 @@ private enum SettingsTab: String, CaseIterable, Identifiable {
 struct SettingsView: View {
     @ObservedObject var settings: AppSettings
     let onApplyHotKey: (KeyboardShortcut) -> Bool
-    var initialTab: String? = nil
 
     @State private var selectedTab: SettingsTab = .storage
     @State private var isRecordingHotKey = false
@@ -44,11 +43,6 @@ struct SettingsView: View {
         .frame(minWidth: 480, minHeight: 500)
         .background(theme.panelBackground)
         .foregroundStyle(theme.textPrimary)
-        .onAppear {
-            if let initialTab, let matched = SettingsTab(rawValue: initialTab) {
-                selectedTab = matched
-            }
-        }
         .onChange(of: selectedTab) { _ in
             if isRecordingHotKey { stopRecordingHotKey() }
         }

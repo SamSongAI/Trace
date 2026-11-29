@@ -45,7 +45,7 @@ enum AppResourceBundle {
 
     /// Convenience: look up a resource URL, returning nil if the bundle is
     /// unavailable rather than crashing.
-    static func url(forResource name: String, withExtension ext: String) -> URL? {
-        bundle?.url(forResource: name, withExtension: ext)
+    static func url(forResource name: String, withExtension ext: String?, subdirectory: String? = nil) -> URL? {
+        bundle?.url(forResource: name, withExtension: ext, subdirectory: subdirectory)
     }
 }

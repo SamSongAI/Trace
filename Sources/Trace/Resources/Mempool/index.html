@@ -1,0 +1,1601 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light" />
+  <title>Trace Mempool</title>
+  <link rel="stylesheet" href="/vendor/daub.css" />
+  <style>
+    :root,
+    [data-theme] {
+      color-scheme: light;
+
+      /* DAUB tokens mapped to Trace Paper + Forest Slate accent */
+      --db-cream: #F7F6F3;
+      --db-cream-dark: #ECE8DF;
+      --db-sand: #DDD6CA;
+      --db-white: #FFFCF7;
+      --db-ink: #191919;
+      --db-charcoal: #4F4A45;
+      --db-warm-gray: #68635D;
+
+      --db-terracotta: #2F5D50;
+      --db-terracotta-text: #24493F;
+      --db-accent-dark: #23473D;
+      --db-accent-light: #437668;
+      --db-accent-hover: #275045;
+      --db-accent-pressed: #1E3E35;
+      --db-accent-rgb: 47, 93, 80;
+      --db-success: #2F5D50;
+      --db-success-dark: #23473D;
+      --db-shadow-rgb: 40, 34, 26;
+      --db-glow-rgb: 255, 253, 249;
+
+      /* Strict 2-font system */
+      --font-display: "Lora", "New York", "Iowan Old Style", Georgia, "Songti SC", serif;
+      --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+      --db-font-heading: var(--font-display);
+      --db-font-display: var(--font-display);
+      --db-font-body: var(--font-body);
+      --db-font-ui: var(--font-body);
+
+      /* Strict 3-size body scale (>= 13px everywhere above the fold) */
+      --text-heading: 1.125rem;
+      --text-body: 0.9375rem;
+      --text-sm: 0.8125rem;
+
+      /* Page-specific surfaces */
+      --bg-bar: #FAF9F6;
+      --cube-live-front: #EFF4F1;
+      --cube-live-top: #E2ECE7;
+      --cube-live-side: #D5E2DC;
+      --cube-sealed-front: #FFFCF7;
+      --cube-sealed-top: #EFECE5;
+      --cube-sealed-side: #E2DDD2;
+      --cube-selected-front: #191919;
+      --cube-selected-top: #2E2C29;
+      --cube-selected-side: #0E0E0E;
+      --ink-on-dark: #F0EFED;
+
+      --scrollbar-thumb: #68635D;
+      --scrollbar-track: #ECE8DF;
+
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+      background-color: var(--db-cream);
+      color: var(--db-ink);
+      font-family: var(--font-body);
+      font-size: var(--text-body);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Explicit transition overrides for DAUB primitives */
+    .db-btn,
+    .db-toggle,
+    .db-toggle-group .db-toggle,
+    .db-input,
+    .db-select__input,
+    .db-search__clear,
+    .db-chart__bar {
+      transition-property: background-color, border-color, color, box-shadow, opacity, transform;
+      transition-duration: 180ms;
+      transition-timing-function: var(--ease-out);
+      font-family: var(--font-body);
+    }
+
+    .scroller {
+      scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+      scrollbar-width: thin;
+    }
+
+    @supports not (scrollbar-color: auto) {
+      .scroller {
+        scrollbar-width: auto;
+      }
+
+      .scroller::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+      }
+
+      .scroller::-webkit-scrollbar-thumb {
+        background: var(--scrollbar-thumb);
+        border-radius: 4px;
+      }
+
+      .scroller::-webkit-scrollbar-track {
+        background: var(--scrollbar-track);
+      }
+    }
+
+    /* Sticky Top Navigation */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background-color: var(--bg-bar);
+      border-bottom: 1px solid transparent;
+      transition-property: border-color, box-shadow;
+      transition-duration: 180ms;
+      transition-timing-function: var(--ease-out);
+    }
+
+    .topbar.scrolled {
+      border-bottom-color: var(--db-sand);
+      box-shadow: 0 2px 10px rgba(var(--db-shadow-rgb), 0.05);
+    }
+
+    .topbar-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: baseline;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .brand-trigger {
+      appearance: none;
+      background: transparent;
+      border: 0;
+      padding: 0;
+      margin: 0;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: baseline;
+      gap: 8px;
+      color: var(--db-ink);
+      font-family: var(--font-display);
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-trigger:hover {
+      color: var(--db-terracotta);
+    }
+
+    .sync-caption {
+      font-size: var(--text-sm);
+      color: var(--db-warm-gray);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .topbar-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+      min-width: 0;
+    }
+
+    .topbar-controls .db-select {
+      gap: 0;
+      min-width: 148px;
+      max-width: 100%;
+    }
+
+    .topbar-controls .db-select__input {
+      padding: 6px 32px 6px 12px;
+      font-size: var(--text-sm);
+      background-color: var(--db-white);
+      min-height: 36px;
+      text-overflow: ellipsis;
+    }
+
+    .topbar-controls .db-search {
+      width: 224px;
+      max-width: 100%;
+    }
+
+    .topbar-controls .db-search .db-input {
+      padding-top: 6px;
+      padding-bottom: 6px;
+      font-size: var(--text-sm);
+      background-color: var(--db-white);
+      min-height: 36px;
+    }
+
+    /* Page Main Layout */
+    .main {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 18px 24px 64px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .main > *,
+    .rhythm-grid > * {
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    /* Stage 1: 3D Paper Block Chain */
+    .chain-trough {
+      padding: 16px 20px;
+      display: flex;
+      align-items: stretch;
+      gap: 0;
+      overflow: hidden;
+    }
+
+    .mempool-side {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: flex-start;
+      padding: 6px 18px 10px 0;
+    }
+
+    .seal-divider {
+      flex: 0 0 40px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 0 10px;
+      user-select: none;
+      color: var(--db-warm-gray);
+    }
+
+    .seal-line {
+      width: 1px;
+      flex: 1;
+      margin: 6px 0;
+      background-image: repeating-linear-gradient(
+        to bottom,
+        var(--db-warm-gray) 0px,
+        var(--db-warm-gray) 4px,
+        transparent 4px,
+        transparent 10px
+      );
+      opacity: 0.45;
+    }
+
+    .seal-time {
+      font-size: var(--text-sm);
+      font-variant-numeric: tabular-nums;
+      font-weight: 500;
+    }
+
+    .chain-scroll {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: flex-start;
+      gap: 20px;
+      overflow-x: auto;
+      padding: 6px 10px 10px 16px;
+    }
+
+    /* 3D Isometric Cube Slot (identical dimensions left & right) */
+    .block-slot {
+      appearance: none;
+      background: transparent;
+      border: 0;
+      padding: 0;
+      margin: 0;
+      flex: 0 0 auto;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+      cursor: pointer;
+      color: var(--db-ink);
+      transition: transform 180ms var(--ease-out);
+    }
+
+    .block-slot:hover {
+      transform: translateY(-2px);
+    }
+
+    .block-slot:focus-visible {
+      outline: 2px solid var(--db-terracotta);
+      outline-offset: 6px;
+      border-radius: 6px;
+    }
+
+    .slot-head {
+      width: 116px;
+      margin-left: 12px;
+      display: flex;
+      align-items: baseline;
+      justify-content: center;
+      font-size: var(--text-sm);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--db-charcoal);
+    }
+
+    .block-slot.live-slot .slot-head {
+      color: var(--db-terracotta-text);
+    }
+
+    .cube-3d {
+      position: relative;
+      width: 116px;
+      height: 116px;
+      margin-top: 12px;
+      margin-left: 12px;
+    }
+
+    .cube-top {
+      position: absolute;
+      top: -12px;
+      left: -6px;
+      width: 100%;
+      height: 12px;
+      transform: skewX(45deg);
+      background-color: var(--cube-top);
+      border-top: 1px solid rgba(25, 25, 25, 0.14);
+      border-left: 1px solid rgba(25, 25, 25, 0.1);
+    }
+
+    .cube-side {
+      position: absolute;
+      top: -6px;
+      left: -12px;
+      width: 12px;
+      height: 100%;
+      transform: skewY(45deg);
+      background-color: var(--cube-side);
+      border-left: 1px solid rgba(25, 25, 25, 0.14);
+      border-top: 1px solid rgba(25, 25, 25, 0.08);
+    }
+
+    .cube-front {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background-color: var(--cube-front);
+      border: 1px solid rgba(25, 25, 25, 0.18);
+      border-radius: 2px;
+      padding: 12px 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      text-align: center;
+      box-shadow: 0 6px 16px rgba(var(--db-shadow-rgb), 0.1);
+      overflow: hidden;
+    }
+
+    .cube-fill-wash {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background-color: rgba(47, 93, 80, 0.09);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .cube-front > :not(.cube-fill-wash) {
+      position: relative;
+      z-index: 1;
+    }
+
+    .cube-3d.sealed-cube {
+      --cube-front: var(--cube-sealed-front);
+      --cube-top: var(--cube-sealed-top);
+      --cube-side: var(--cube-sealed-side);
+    }
+
+    .cube-3d.sealed-cube.empty-day {
+      opacity: 0.58;
+    }
+
+    .cube-3d.live-cube {
+      --cube-front: var(--cube-live-front);
+      --cube-top: var(--cube-live-top);
+      --cube-side: var(--cube-live-side);
+    }
+
+    .cube-3d.live-cube .cube-front {
+      border: 1.5px dashed var(--db-terracotta);
+    }
+
+    .block-slot.selected .cube-3d.sealed-cube {
+      --cube-front: var(--cube-selected-front);
+      --cube-top: var(--cube-selected-top);
+      --cube-side: var(--cube-selected-side);
+      color: var(--ink-on-dark);
+    }
+
+    .block-slot.selected .cube-3d.sealed-cube .cube-front {
+      border-color: var(--cube-selected-front);
+      box-shadow: 0 10px 22px rgba(25, 25, 25, 0.24);
+    }
+
+    .block-slot.selected .cube-3d.sealed-cube .cube-fill-wash {
+      background-color: rgba(255, 252, 247, 0.1);
+    }
+
+    .block-slot.selected .cube-3d.live-cube {
+      --cube-front: var(--db-terracotta);
+      --cube-top: #3C7263;
+      --cube-side: #204238;
+      color: var(--db-white);
+    }
+
+    .block-slot.selected .cube-3d.live-cube .cube-front {
+      border-style: solid;
+      border-color: var(--db-terracotta);
+      box-shadow: 0 10px 22px rgba(47, 93, 80, 0.28);
+    }
+
+    .cube-hero-count {
+      font-size: var(--text-heading);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      color: inherit;
+      line-height: 1.15;
+    }
+
+    .cube-sub-text {
+      font-size: var(--text-sm);
+      color: var(--db-warm-gray);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.2;
+    }
+
+    .block-slot.selected .cube-sub-text {
+      color: rgba(255, 252, 247, 0.84);
+    }
+
+    /* Stage 2: Content-First Reading Sheet (immediately visible above the fold) */
+    .inspector-sheet {
+      padding: 26px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .inspector-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--db-sand);
+    }
+
+    .inspector-title-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .inspector-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 1.75rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+      color: var(--db-ink);
+    }
+
+    .inspector-meta-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .inspector-meta {
+      font-size: var(--text-body);
+      color: var(--db-charcoal);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .filter-reset-btn {
+      font-size: var(--text-sm);
+      color: var(--db-terracotta-text);
+      padding: 3px 10px;
+    }
+
+    .obsidian-cta {
+      text-decoration: none;
+      font-size: var(--text-sm);
+      font-weight: 600;
+      padding: 8px 14px;
+      color: var(--db-ink);
+    }
+
+    .block-summary {
+      margin: 0;
+      padding: 12px 16px;
+      border-left: 3px solid var(--db-terracotta);
+      background-color: var(--db-cream);
+      border-radius: 0 var(--db-radius-2) var(--db-radius-2) 0;
+      color: var(--db-charcoal);
+      font-size: var(--text-body);
+    }
+
+    /* Editorial Reading Ledger */
+    .ledger-list {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .ledger-row {
+      display: grid;
+      grid-template-columns: 84px minmax(0, 1fr);
+      gap: 18px;
+      padding: 20px 6px;
+      border-bottom: 1px solid var(--db-sand);
+      border-radius: 6px;
+      transition: background-color 220ms var(--ease-out);
+    }
+
+    .ledger-row:first-child {
+      padding-top: 8px;
+    }
+
+    .ledger-row:last-child {
+      border-bottom: 0;
+      padding-bottom: 4px;
+    }
+
+    .ledger-row.flash {
+      background-color: var(--db-cream-dark);
+    }
+
+    .ledger-rail {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding-top: 2px;
+    }
+
+    .ledger-time {
+      font-size: var(--text-body);
+      font-weight: 700;
+      color: var(--db-ink);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .ledger-sec {
+      font-size: var(--text-sm);
+      color: var(--db-warm-gray);
+    }
+
+    .ledger-content {
+      min-width: 0;
+    }
+
+    .ledger-body {
+      max-width: 65ch;
+      font-size: var(--text-body);
+      line-height: 1.75;
+      color: var(--db-ink);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .ledger-code {
+      margin: 10px 0;
+      padding: 12px 14px;
+      background-color: var(--db-cream-dark);
+      border: 1px solid var(--db-sand);
+      border-radius: var(--db-radius-2);
+      font-size: var(--text-sm);
+      line-height: 1.55;
+      color: var(--db-ink);
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    .ledger-images {
+      margin-top: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .ledger-images img {
+      max-height: 220px;
+      max-width: 100%;
+      border-radius: var(--db-radius-2);
+      border: 1px solid var(--db-sand);
+      cursor: zoom-in;
+    }
+
+    /* Stage 3: Two-Column Rhythm & Section Band (below reading sheet) */
+    .rhythm-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 18px;
+      align-items: stretch;
+    }
+
+    .band-card {
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .band-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .band-head h2 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: var(--text-heading);
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--db-ink);
+    }
+
+    .band-meta {
+      font-size: var(--text-sm);
+      color: var(--db-warm-gray);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .meter-segmented {
+      display: flex;
+      height: 10px;
+    }
+
+    .meter-slice {
+      height: 100%;
+      transition: width 220ms var(--ease-out);
+    }
+
+    .section-toggle-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      width: 100%;
+      gap: 4px;
+    }
+
+    .section-toggle-wrap .db-toggle {
+      flex: 0 1 auto;
+      padding: 6px 12px;
+      font-size: var(--text-sm);
+      font-variant-numeric: tabular-nums;
+      color: var(--db-charcoal);
+    }
+
+    .section-toggle-wrap .db-toggle[aria-pressed="true"] {
+      background-color: var(--db-ink);
+      color: var(--ink-on-dark);
+      box-shadow: var(--db-shadow-1);
+    }
+
+    /* Compact 14-day DAUB Bar Chart */
+    .rhythm-chart {
+      height: 76px;
+      padding: 6px 0 0;
+      gap: 6px;
+    }
+
+    .rhythm-chart .db-chart__bar {
+      cursor: pointer;
+      min-height: 4px;
+      background: linear-gradient(180deg, var(--db-terracotta) 0%, var(--db-accent-dark) 100%);
+    }
+
+    .rhythm-chart .db-chart__bar.is-empty {
+      cursor: default;
+      opacity: 0.45;
+      background: var(--db-cream-dark);
+    }
+
+    .rhythm-chart .db-chart__bar.is-selected {
+      background: linear-gradient(180deg, var(--db-ink) 0%, #000000 100%);
+    }
+
+    .rhythm-chart-labels {
+      justify-content: space-between;
+      padding-top: 6px;
+    }
+
+    .rhythm-chart-labels span {
+      flex: 0 0 auto;
+      font-size: var(--text-sm);
+      color: var(--db-warm-gray);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .rhythm-stats {
+      margin-top: auto;
+      padding-top: 12px;
+      border-top: 1px solid var(--db-sand);
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0;
+    }
+
+    .stat-col {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding-right: 12px;
+    }
+
+    .stat-col + .stat-col {
+      padding-left: 14px;
+      border-left: 1px solid var(--db-sand);
+    }
+
+    .stat-col-num {
+      font-size: var(--text-heading);
+      font-weight: 700;
+      color: var(--db-ink);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.25;
+    }
+
+    .stat-col-lbl {
+      font-size: var(--text-sm);
+      color: var(--db-warm-gray);
+    }
+
+    /* Search Drawer */
+    .search-drawer {
+      padding: 18px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .search-drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--db-sand);
+    }
+
+    .search-drawer-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: var(--text-heading);
+      font-weight: 700;
+      color: var(--db-ink);
+    }
+
+    .search-results {
+      max-height: 320px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .search-hit {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 0;
+      border-bottom: 1px solid var(--db-sand);
+      padding: 12px 8px;
+      cursor: pointer;
+      font-family: var(--font-body);
+      color: var(--db-ink);
+      transition: background-color 150ms var(--ease-out);
+    }
+
+    .search-hit:last-child {
+      border-bottom: 0;
+    }
+
+    .search-hit:hover {
+      background-color: var(--db-cream);
+    }
+
+    .search-hit-meta {
+      font-size: var(--text-sm);
+      color: var(--db-warm-gray);
+      font-variant-numeric: tabular-nums;
+      margin-bottom: 4px;
+    }
+
+    .search-hit-body {
+      font-size: var(--text-body);
+      color: var(--db-charcoal);
+      line-height: 1.55;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .empty-note {
+      padding: 28px 12px;
+      text-align: center;
+      font-size: var(--text-body);
+      color: var(--db-warm-gray);
+    }
+
+    @media (max-width: 900px) {
+      .rhythm-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .topbar-inner {
+        padding: 10px 14px;
+        flex-wrap: wrap;
+      }
+
+      .brand-group {
+        width: 100%;
+        justify-content: space-between;
+      }
+
+      .topbar-controls {
+        width: 100%;
+      }
+
+      .topbar-controls .db-select {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .topbar-controls .db-search {
+        flex: 1.2;
+        width: auto;
+        min-width: 0;
+      }
+
+      .main {
+        padding: 14px 14px 44px;
+        gap: 16px;
+      }
+
+      .chain-trough {
+        padding: 12px 14px;
+      }
+
+      .band-card {
+        padding: 16px 16px;
+      }
+
+      .inspector-sheet {
+        padding: 18px 16px;
+      }
+
+      .ledger-row {
+        grid-template-columns: 1fr;
+        gap: 6px;
+        padding: 16px 2px;
+      }
+
+      .ledger-rail {
+        flex-direction: row;
+        align-items: baseline;
+        gap: 10px;
+      }
+
+      .rhythm-stats {
+        grid-template-columns: 1fr;
+        gap: 10px;
+      }
+
+      .stat-col + .stat-col {
+        padding-left: 0;
+        padding-top: 10px;
+        border-left: 0;
+        border-top: 1px solid var(--db-sand);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar" id="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <button id="refreshBtn" class="brand-trigger" type="button" title="点击立即同步">
+          <span>Trace Mempool</span>
+        </button>
+        <span class="sync-caption" id="syncStatus">本机只读</span>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="db-select">
+          <select class="db-select__input" id="sourceSelect" aria-label="选择日记目录"></select>
+        </div>
+        <div class="db-search">
+          <svg class="db-search__icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <path d="m21 21-4.3-4.3"></path>
+          </svg>
+          <input class="db-input" id="searchInput" type="search" placeholder="搜索记录…" aria-label="搜索记录" />
+          <button class="db-search__clear" id="clearSearchBtn" type="button" aria-label="清空搜索">×</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="main">
+    <section class="db-surface db-surface--raised search-drawer" id="searchCard" hidden>
+      <div class="search-drawer-head">
+        <h2 class="search-drawer-title" id="searchTitle">搜索结果</h2>
+        <button class="db-btn db-btn--ghost db-btn--sm" id="closeSearchBtn" type="button">关闭</button>
+      </div>
+      <div class="search-results scroller" id="searchResults"></div>
+    </section>
+
+    <section aria-label="每日时间链">
+      <div class="db-surface db-surface--inset chain-trough">
+        <div class="mempool-side" id="mempoolSide"></div>
+        <div class="seal-divider" title="每日 24:00 归档">
+          <div class="seal-line"></div>
+          <span class="seal-time">24:00</span>
+          <div class="seal-line"></div>
+        </div>
+        <div class="chain-scroll scroller" id="chainScroll"></div>
+      </div>
+    </section>
+
+    <article class="db-surface db-surface--raised inspector-sheet" id="inspectorCard">
+      <div class="inspector-head" id="inspectorHead"></div>
+      <div id="blockSummaryWrap"></div>
+      <div class="ledger-list" id="txFeed"></div>
+    </article>
+
+    <section class="rhythm-grid" aria-label="分区分布与记录节律">
+      <div class="db-surface db-surface--raised band-card">
+        <div class="band-head">
+          <h2>分区分布</h2>
+          <span class="band-meta" id="sectionTotalMeta"></span>
+        </div>
+        <div class="db-meter meter-segmented" id="sectionSegBar" aria-hidden="true"></div>
+        <div class="db-toggle-group section-toggle-wrap" id="sectionToggles" role="group" aria-label="按分区筛选"></div>
+      </div>
+
+      <div class="db-surface db-surface--raised band-card">
+        <div class="band-head">
+          <h2>记录节律</h2>
+          <span class="band-meta" id="monthProgressText"></span>
+        </div>
+        <div class="db-meter" id="monthMeterWrap" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="db-meter__bar" id="monthMeterBar"></div>
+        </div>
+        <div>
+          <div class="db-chart rhythm-chart" id="rhythmChart" role="img" aria-label="记录条数节律"></div>
+          <div class="db-chart__labels rhythm-chart-labels" id="rhythmChartLabels"></div>
+        </div>
+        <div class="rhythm-stats" id="statsRow"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const ARCHIVAL_PALETTE = [
+      '#2F5D50',
+      '#191919',
+      '#7C5A3C',
+      '#465973',
+      '#6E4C5E',
+      '#5B6644',
+      '#68635D'
+    ];
+    const colorCache = new Map();
+
+    function sectionAccent(name) {
+      if (name === 'Note') return '#2F5D50';
+      if (!colorCache.has(name)) {
+        let hash = 0;
+        for (let i = 0; i < name.length; i++) {
+          hash = ((hash << 5) - hash + name.charCodeAt(i)) | 0;
+        }
+        colorCache.set(name, ARCHIVAL_PALETTE[Math.abs(hash) % ARCHIVAL_PALETTE.length]);
+      }
+      return colorCache.get(name);
+    }
+
+    const state = {
+      sources: [],
+      activeDir: '',
+      snapshot: null,
+      selectedKey: 'mempool',
+      activeSectionFilter: null,
+      searchQuery: ''
+    };
+
+    function el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined && text !== null) node.textContent = String(text);
+      return node;
+    }
+
+    function countdownToMidnight() {
+      const now = new Date();
+      const midnight = new Date(now);
+      midnight.setHours(24, 0, 0, 0);
+      const sec = Math.max(0, Math.floor((midnight - now) / 1000));
+      const h = String(Math.floor(sec / 3600)).padStart(2, '0');
+      const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+      const s = String(sec % 60).padStart(2, '0');
+      return `${h}:${m}:${s}`;
+    }
+
+    function formatDisplayDateHeading(blk) {
+      const parts = blk.date.split('-').map(Number);
+      const y = parts[0];
+      const m = parts[1];
+      const d = parts[2];
+      if (blk.isMempool) {
+        return `今天 · ${m} 月 ${d} 日`;
+      }
+      return `${y} 年 ${m} 月 ${d} 日`;
+    }
+
+    function updateStickyHeader() {
+      const topbar = document.getElementById('topbar');
+      topbar.classList.toggle('scrolled', window.scrollY > 4);
+    }
+
+    function renderChain() {
+      const mempoolSide = document.getElementById('mempoolSide');
+      const chainScroll = document.getElementById('chainScroll');
+      mempoolSide.replaceChildren();
+      chainScroll.replaceChildren();
+
+      const snap = state.snapshot;
+      if (!snap) return;
+      const mp = snap.mempool;
+
+      // Today's 3D Isometric Cube (identical size and baseline alignment to right blocks)
+      const mpSelected = state.selectedKey === 'mempool';
+      const mpBtn = el('button', `block-slot live-slot${mpSelected ? ' selected' : ''}`);
+      mpBtn.type = 'button';
+      mpBtn.setAttribute('aria-pressed', String(mpSelected));
+
+      const mpHead = el('div', 'slot-head', '今天');
+      mpBtn.appendChild(mpHead);
+
+      const mpCube = el('div', 'cube-3d live-cube');
+      mpCube.appendChild(el('div', 'cube-top'));
+      mpCube.appendChild(el('div', 'cube-side'));
+
+      const mpFront = el('div', 'cube-front');
+      mpFront.appendChild(el('div', 'cube-hero-count', `${mp.txCount} 条`));
+
+      const countdownEl = el('div', 'cube-sub-text', countdownToMidnight());
+      countdownEl.dataset.countdown = '1';
+      mpFront.appendChild(countdownEl);
+      mpCube.appendChild(mpFront);
+      mpBtn.appendChild(mpCube);
+
+      mpBtn.addEventListener('click', () => {
+        state.selectedKey = 'mempool';
+        renderChain();
+        renderRhythm();
+        renderInspector();
+      });
+      mempoolSide.appendChild(mpBtn);
+
+      // Past Daily 3D Paper Cubes
+      const allBlocks = snap.blocks || [];
+      const filteredBlocks = state.activeSectionFilter
+        ? allBlocks.filter(b => b.sections.some(s => s.section === state.activeSectionFilter))
+        : allBlocks;
+
+      if (filteredBlocks.length === 0) {
+        const msg = allBlocks.length === 0
+          ? '跨过零点后，今天的记录会归档到这里。'
+          : '该分区下暂无历史记录。';
+        chainScroll.appendChild(el('div', 'empty-note', msg));
+        return;
+      }
+
+      const maxTx = Math.max(...filteredBlocks.map(b => b.txCount), 1);
+
+      for (const blk of filteredBlocks) {
+        const isSelected = state.selectedKey === blk.date;
+        const btn = el('button', `block-slot${isSelected ? ' selected' : ''}`);
+        btn.type = 'button';
+        btn.setAttribute('aria-pressed', String(isSelected));
+
+        btn.appendChild(el('div', 'slot-head', blk.date.slice(5)));
+
+        const cube = el('div', `cube-3d sealed-cube${blk.txCount === 0 ? ' empty-day' : ''}`);
+        cube.appendChild(el('div', 'cube-top'));
+        cube.appendChild(el('div', 'cube-side'));
+
+        const front = el('div', 'cube-front');
+        if (blk.txCount > 0) {
+          const wash = el('div', 'cube-fill-wash');
+          wash.style.height = `${Math.max(12, Math.round((blk.txCount / maxTx) * 100))}%`;
+          front.appendChild(wash);
+        }
+
+        front.appendChild(el('div', 'cube-hero-count', `${blk.txCount} 条`));
+        cube.appendChild(front);
+        btn.appendChild(cube);
+
+        btn.addEventListener('click', () => {
+          state.selectedKey = blk.date;
+          renderChain();
+          renderRhythm();
+          renderInspector();
+        });
+        chainScroll.appendChild(btn);
+      }
+    }
+
+    function renderRhythm() {
+      const snap = state.snapshot;
+      if (!snap) return;
+      const st = snap.stats;
+
+      // Left Card: Section Distribution (top 7 sections)
+      document.getElementById('sectionTotalMeta').textContent = `共 ${st.totalTxs} 条`;
+      const segBar = document.getElementById('sectionSegBar');
+      const toggles = document.getElementById('sectionToggles');
+      segBar.replaceChildren();
+      toggles.replaceChildren();
+
+      const totals = st.sectionTotals || [];
+      const sumTx = totals.reduce((a, b) => a + b.count, 0) || 1;
+      for (const item of totals) {
+        const slice = el('div', 'meter-slice');
+        slice.style.width = `${(item.count / sumTx) * 100}%`;
+        slice.style.backgroundColor = sectionAccent(item.section);
+        slice.title = `${item.section} · ${item.count} 条`;
+        segBar.appendChild(slice);
+      }
+
+      const allToggle = el('button', 'db-toggle', `全部 ${st.totalTxs}`);
+      allToggle.type = 'button';
+      allToggle.setAttribute('aria-pressed', String(state.activeSectionFilter === null));
+      allToggle.addEventListener('click', () => {
+        state.activeSectionFilter = null;
+        renderAll();
+      });
+      toggles.appendChild(allToggle);
+
+      const topSections = totals.slice(0, 7);
+      if (state.activeSectionFilter && !topSections.some(s => s.section === state.activeSectionFilter)) {
+        const extra = totals.find(s => s.section === state.activeSectionFilter);
+        if (extra) topSections.push(extra);
+      }
+
+      for (const item of topSections) {
+        const active = state.activeSectionFilter === item.section;
+        const btn = el('button', 'db-toggle', `${item.section} ${item.count}`);
+        btn.type = 'button';
+        btn.setAttribute('aria-pressed', String(active));
+        btn.addEventListener('click', () => {
+          state.activeSectionFilter = active ? null : item.section;
+          renderAll();
+        });
+        toggles.appendChild(btn);
+      }
+
+      // Right Card: Rhythm + Monthly Meter + 14-slot DAUB Chart + 3 Stats
+      const pctMonth = Math.min(100, Math.round((st.activeDaysThisMonth / Math.max(1, st.daysInThisMonth)) * 100));
+      document.getElementById('monthProgressText').textContent = `本月 ${st.activeDaysThisMonth} / ${st.daysInThisMonth} 天`;
+      const meterWrap = document.getElementById('monthMeterWrap');
+      meterWrap.setAttribute('aria-valuenow', String(pctMonth));
+      document.getElementById('monthMeterBar').style.setProperty('--db-meter', `${pctMonth}%`);
+
+      const chart = document.getElementById('rhythmChart');
+      const chartLabels = document.getElementById('rhythmChartLabels');
+      chart.replaceChildren();
+      chartLabels.replaceChildren();
+
+      const blocksByDate = new Map((snap.blocks || []).map(b => [b.date, b]));
+      const todayParts = snap.mempool.date.split('-').map(Number);
+      const todayDate = new Date(todayParts[0], todayParts[1] - 1, todayParts[2]);
+      let daysWindow = [];
+      for (let offset = 13; offset >= 0; offset--) {
+        const d = new Date(todayDate);
+        d.setDate(todayDate.getDate() - offset);
+        const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        if (offset === 0) {
+          daysWindow.push({ key: 'mempool', date: iso, label: '今天', txCount: snap.mempool.txCount });
+        } else {
+          const matched = blocksByDate.get(iso);
+          daysWindow.push({ key: matched ? iso : null, date: iso, label: iso.slice(5), txCount: matched ? matched.txCount : 0 });
+        }
+      }
+
+      const recentSum = daysWindow.reduce((acc, d) => acc + d.txCount, 0);
+      if (recentSum === 0 && (snap.blocks || []).length > 0) {
+        const latestBlocks = (snap.blocks || []).slice(0, 14).reverse();
+        daysWindow = latestBlocks.map(b => ({
+          key: b.date,
+          date: b.date,
+          label: b.date.slice(5),
+          txCount: b.txCount
+        }));
+      }
+
+      const maxChartTx = Math.max(...daysWindow.map(d => d.txCount), 1);
+      for (const slot of daysWindow) {
+        const isEmpty = slot.txCount === 0;
+        const isSelected = slot.key && slot.key === state.selectedKey;
+        const bar = el('div', `db-chart__bar${isEmpty ? ' is-empty' : ''}${isSelected ? ' is-selected' : ''}`);
+        const heightPct = isEmpty ? 6 : Math.max(16, Math.round((slot.txCount / maxChartTx) * 100));
+        bar.style.height = `${heightPct}%`;
+        bar.title = `${slot.date} · ${slot.txCount} 条`;
+        if (slot.key) {
+          bar.addEventListener('click', () => {
+            state.selectedKey = slot.key;
+            renderChain();
+            renderRhythm();
+            renderInspector();
+          });
+        }
+        chart.appendChild(bar);
+      }
+
+      if (daysWindow.length > 0) {
+        const midIdx = Math.floor((daysWindow.length - 1) / 2);
+        chartLabels.appendChild(el('span', null, daysWindow[0].label));
+        chartLabels.appendChild(el('span', null, daysWindow[midIdx].label));
+        chartLabels.appendChild(el('span', null, daysWindow[daysWindow.length - 1].label));
+      }
+
+      const statsRow = document.getElementById('statsRow');
+      statsRow.replaceChildren();
+      const statItems = [
+        [`${st.currentStreakDays} 天`, '连续记录'],
+        [`${st.totalBlocks} 天`, '历史天数'],
+        [`${st.totalTxs} 条`, '累计记录']
+      ];
+      for (const [val, lbl] of statItems) {
+        const col = el('div', 'stat-col');
+        col.appendChild(el('div', 'stat-col-num', val));
+        col.appendChild(el('div', 'stat-col-lbl', lbl));
+        statsRow.appendChild(col);
+      }
+    }
+
+    function renderFormattedBody(text) {
+      const container = el('div', 'ledger-body');
+      const fenceRe = /```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g;
+      let lastIndex = 0;
+      let match;
+      while ((match = fenceRe.exec(text)) !== null) {
+        if (match.index > lastIndex) {
+          container.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+        }
+        const pre = el('pre', 'ledger-code');
+        const code = document.createElement('code');
+        code.textContent = match[2].replace(/\n$/, '');
+        pre.appendChild(code);
+        container.appendChild(pre);
+        lastIndex = fenceRe.lastIndex;
+      }
+      if (lastIndex < text.length) {
+        container.appendChild(document.createTextNode(text.slice(lastIndex)));
+      }
+      return container;
+    }
+
+    function getSelectedBlock() {
+      const snap = state.snapshot;
+      if (!snap) return null;
+      if (state.selectedKey === 'mempool') return snap.mempool;
+      return (snap.blocks || []).find(b => b.date === state.selectedKey) || snap.mempool;
+    }
+
+    function jumpToEntry(txId) {
+      const row = document.getElementById(`tx-${txId}`);
+      if (!row) return;
+      row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      row.classList.add('flash');
+      setTimeout(() => row.classList.remove('flash'), 1100);
+    }
+
+    function renderInspector() {
+      const head = document.getElementById('inspectorHead');
+      const summaryWrap = document.getElementById('blockSummaryWrap');
+      const feed = document.getElementById('txFeed');
+      head.replaceChildren();
+      summaryWrap.replaceChildren();
+      feed.replaceChildren();
+
+      const blk = getSelectedBlock();
+      if (!blk) return;
+
+      const txs = state.activeSectionFilter
+        ? blk.txs.filter(tx => tx.section === state.activeSectionFilter)
+        : blk.txs;
+
+      const titleWrap = el('div', 'inspector-title-wrap');
+      titleWrap.appendChild(el('h1', 'inspector-title', formatDisplayDateHeading(blk)));
+
+      const metaRow = el('div', 'inspector-meta-row');
+      const countLabel = state.activeSectionFilter ? `${txs.length} / ${blk.txCount} 条` : `${blk.txCount} 条`;
+      metaRow.appendChild(el('div', 'inspector-meta', `${blk.weekday} · ${countLabel}`));
+      if (state.activeSectionFilter) {
+        const clearFilterBtn = el('button', 'db-btn db-btn--ghost db-btn--sm filter-reset-btn', `已筛选：${state.activeSectionFilter} · 清除`);
+        clearFilterBtn.type = 'button';
+        clearFilterBtn.addEventListener('click', () => {
+          state.activeSectionFilter = null;
+          renderAll();
+        });
+        metaRow.appendChild(clearFilterBtn);
+      }
+      titleWrap.appendChild(metaRow);
+      head.appendChild(titleWrap);
+
+      if (blk.filePath) {
+        const obsLink = el('a', 'db-btn db-btn--secondary obsidian-cta', '在 Obsidian 中打开 ↗');
+        obsLink.href = `obsidian://open?path=${encodeURIComponent(blk.filePath)}`;
+        head.appendChild(obsLink);
+      }
+
+      if (blk.summary) {
+        summaryWrap.appendChild(el('blockquote', 'block-summary', blk.summary));
+      }
+
+      if (txs.length === 0) {
+        feed.appendChild(el('div', 'empty-note', '这一天还没有记录。用 Trace 记下一条想法后会自动出现在这里。'));
+        return;
+      }
+
+      const showSectionInRail = (blk.sections || []).length > 1;
+      for (const tx of txs) {
+        const row = el('section', 'ledger-row');
+        row.id = `tx-${tx.id}`;
+
+        const rail = el('div', 'ledger-rail');
+        rail.appendChild(el('div', 'ledger-time', tx.time || '未标时间'));
+        if (showSectionInRail) {
+          rail.appendChild(el('div', 'ledger-sec', tx.section));
+        }
+        row.appendChild(rail);
+
+        const content = el('div', 'ledger-content');
+        content.appendChild(renderFormattedBody(tx.text));
+
+        if (tx.images && tx.images.length > 0 && state.snapshot.sourceDir) {
+          const imgs = el('div', 'ledger-images');
+          for (const src of tx.images) {
+            const img = document.createElement('img');
+            img.alt = '笔记附件图片';
+            img.loading = 'lazy';
+            img.src = `/api/asset?dir=${encodeURIComponent(state.snapshot.sourceDir)}&note=${encodeURIComponent(blk.relativePath)}&src=${encodeURIComponent(src)}`;
+            img.addEventListener('click', () => window.open(img.src, '_blank', 'noopener'));
+            imgs.appendChild(img);
+          }
+          content.appendChild(imgs);
+        }
+
+        row.appendChild(content);
+        feed.appendChild(row);
+      }
+    }
+
+    function renderSearch() {
+      const card = document.getElementById('searchCard');
+      const resultsEl = document.getElementById('searchResults');
+      const titleEl = document.getElementById('searchTitle');
+      const q = state.searchQuery.trim().toLowerCase();
+
+      if (!q || !state.snapshot) {
+        card.hidden = true;
+        return;
+      }
+
+      card.hidden = false;
+      resultsEl.replaceChildren();
+      const allBlocks = [state.snapshot.mempool, ...(state.snapshot.blocks || [])];
+      const hits = [];
+
+      for (const blk of allBlocks) {
+        for (const tx of blk.txs) {
+          if (
+            tx.text.toLowerCase().includes(q) ||
+            tx.section.toLowerCase().includes(q) ||
+            blk.date.includes(q)
+          ) {
+            hits.push({ blk, tx });
+            if (hits.length >= 60) break;
+          }
+        }
+        if (hits.length >= 60) break;
+      }
+
+      titleEl.textContent = `搜索 “${state.searchQuery.trim()}” · ${hits.length} 条`;
+      if (hits.length === 0) {
+        resultsEl.appendChild(el('div', 'empty-note', '没有找到匹配的记录'));
+        return;
+      }
+
+      for (const { blk, tx } of hits) {
+        const hitBtn = el('button', 'search-hit');
+        hitBtn.type = 'button';
+        const loc = blk.isMempool ? '今天' : blk.date;
+        const metaParts = [loc, tx.time || '', tx.section].filter(Boolean);
+        hitBtn.appendChild(el('div', 'search-hit-meta', metaParts.join(' · ')));
+        hitBtn.appendChild(el('div', 'search-hit-body', tx.text.slice(0, 220)));
+        hitBtn.addEventListener('click', () => {
+          state.selectedKey = blk.isMempool ? 'mempool' : blk.date;
+          renderAll();
+          jumpToEntry(tx.id);
+        });
+        resultsEl.appendChild(hitBtn);
+      }
+    }
+
+    function renderAll() {
+      renderChain();
+      renderInspector();
+      renderRhythm();
+      renderSearch();
+    }
+
+    async function loadSources() {
+      const res = await fetch('/api/sources');
+      const data = await res.json();
+      state.sources = data.sources || [];
+
+      const select = document.getElementById('sourceSelect');
+      select.replaceChildren();
+
+      const requestedDir = new URLSearchParams(window.location.search).get('dir');
+      if (requestedDir && !state.sources.some(s => s.path === requestedDir)) {
+        state.sources.unshift({ label: '当前目录', path: requestedDir });
+      }
+
+      for (const src of state.sources) {
+        const opt = el('option', null, src.label);
+        opt.value = src.path;
+        opt.title = src.path;
+        select.appendChild(opt);
+      }
+
+      if (requestedDir) {
+        state.activeDir = requestedDir;
+      } else if (!state.activeDir && data.defaultDir) {
+        state.activeDir = data.defaultDir;
+      }
+      select.value = state.activeDir;
+      const activeOpt = select.options[select.selectedIndex];
+      select.title = activeOpt ? activeOpt.title : state.activeDir;
+      const selectWrap = select.closest('.db-select');
+      if (selectWrap) {
+        selectWrap.hidden = state.sources.length <= 1;
+      }
+    }
+
+    async function loadMempool() {
+      const url = state.activeDir ? `/api/mempool?dir=${encodeURIComponent(state.activeDir)}` : '/api/mempool';
+      const res = await fetch(url);
+      if (!res.ok) return;
+      state.snapshot = await res.json();
+      document.getElementById('syncStatus').textContent = `本机只读 · ${state.snapshot.generatedAt.slice(11)}`;
+      renderAll();
+    }
+
+    function stepSelectedBlock(delta) {
+      if (!state.snapshot) return;
+      const visibleBlocks = state.activeSectionFilter
+        ? (state.snapshot.blocks || []).filter(b => b.sections.some(s => s.section === state.activeSectionFilter))
+        : (state.snapshot.blocks || []);
+      const keys = ['mempool', ...visibleBlocks.map(b => b.date)];
+      const idx = keys.indexOf(state.selectedKey);
+      const current = idx === -1 ? 0 : idx;
+      const next = Math.max(0, Math.min(keys.length - 1, current + delta));
+      if (keys[next] !== state.selectedKey) {
+        state.selectedKey = keys[next];
+        renderChain();
+        renderInspector();
+        renderRhythm();
+      }
+    }
+
+    function clearSearch() {
+      state.searchQuery = '';
+      const input = document.getElementById('searchInput');
+      input.value = '';
+      input.blur();
+      renderSearch();
+    }
+
+    document.getElementById('sourceSelect').addEventListener('change', async (e) => {
+      state.activeDir = e.target.value;
+      const activeOpt = e.target.options[e.target.selectedIndex];
+      e.target.title = activeOpt ? activeOpt.title : state.activeDir;
+      state.selectedKey = 'mempool';
+      state.activeSectionFilter = null;
+      await loadMempool();
+    });
+
+    document.getElementById('refreshBtn').addEventListener('click', loadMempool);
+
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+      state.searchQuery = e.target.value;
+      renderSearch();
+    });
+
+    document.getElementById('clearSearchBtn').addEventListener('click', clearSearch);
+    document.getElementById('closeSearchBtn').addEventListener('click', clearSearch);
+
+    document.addEventListener('keydown', (e) => {
+      const tag = document.activeElement ? document.activeElement.tagName : '';
+      const isEditing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+
+      if ((e.key === '/' || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k')) && !isEditing) {
+        e.preventDefault();
+        document.getElementById('searchInput').focus();
+        return;
+      }
+
+      if (e.key === 'Escape' && state.searchQuery) {
+        clearSearch();
+        return;
+      }
+
+      if (!isEditing && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        e.preventDefault();
+        stepSelectedBlock(e.key === 'ArrowRight' ? 1 : -1);
+      }
+    });
+
+    window.addEventListener('scroll', updateStickyHeader, { passive: true });
+    updateStickyHeader();
+
+    setInterval(() => {
+      document.querySelectorAll('[data-countdown="1"]').forEach(node => {
+        node.textContent = countdownToMidnight();
+      });
+    }, 1000);
+
+    setInterval(loadMempool, 5000);
+
+    (async function init() {
+      await loadSources();
+      await loadMempool();
+    })();
+  </script>
+</body>
+</html>

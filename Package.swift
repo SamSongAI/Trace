@@ -17,7 +17,8 @@ let package = Package(
             path: "Sources/Trace",
             resources: [
                 .process("Resources/trace-app-icon.svg"),
-                .process("Resources/logo.png")
+                .process("Resources/logo.png"),
+                .copy("Resources/Mempool")
             ]
         ),
         .testTarget(
