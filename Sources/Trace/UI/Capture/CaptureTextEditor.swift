@@ -375,10 +375,6 @@ enum PasteboardImageResolver {
         return false
     }
 
-    static func resolve(from pasteboard: NSPasteboard) -> NSImage? {
-        resolveAll(from: pasteboard).first
-    }
-
     static func resolveAll(from pasteboard: NSPasteboard, allowHTMLFallback: Bool = true) -> [NSImage] {
         var images: [NSImage] = []
         var seen = Set<String>()
@@ -462,16 +458,6 @@ enum PasteboardImageResolver {
             return SHA256.hash(data: tiff).compactMap { String(format: "%02x", $0) }.joined()
         }
         return UUID().uuidString
-    }
-
-    static func resolve(from items: [NSPasteboardItem]) -> NSImage? {
-        for item in items {
-            if let image = resolve(from: item) {
-                return image
-            }
-        }
-
-        return nil
     }
 
     static func resolveAll(from items: [NSPasteboardItem]) -> [NSImage] {

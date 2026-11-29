@@ -46,32 +46,6 @@ enum AppThemePreset: String, CaseIterable, Identifiable {
         }
     }
 
-    static func resolved(fromStoredRawValue rawValue: String?) -> AppThemePreset? {
-        switch rawValue {
-        case AppThemePreset.light.rawValue, "classicLight":
-            return .light
-        case AppThemePreset.dark.rawValue, "classicDark", "obsidian", "linear", "cursor":
-            return .dark
-        case AppThemePreset.paper.rawValue, "notion":
-            return .paper
-        case AppThemePreset.dune.rawValue, "anthropic":
-            return .dune
-        default:
-            return nil
-        }
-    }
-
-    static func migrated(fromLegacyCaptureAppearance rawValue: String?) -> AppThemePreset? {
-        switch rawValue {
-        case "light":
-            return .light
-        case "dark":
-            return .dark
-        default:
-            return nil
-        }
-    }
-
     var theme: TraceTheme {
         TraceTheme.make(for: self)
     }

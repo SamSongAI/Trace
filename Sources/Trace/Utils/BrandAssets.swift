@@ -1,64 +1,25 @@
 import AppKit
 import Foundation
 
-private enum BrandLogoVariant {
-    case darkBackground
-    case lightBackground
-
-    var resourceName: String {
-        switch self {
-        case .darkBackground:
-            return "trace-logo-light"
-        case .lightBackground:
-            return "trace-logo-dark"
-        }
-    }
-}
-
 enum BrandAssets {
     static let displayName = "Trace"
-    static let slogan = "Thought is leverage, Leave a trace."
     static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.0"
 
     static func menuBarLogo(size: CGFloat = 18) -> NSImage? {
         makeMenuBarTemplateLogo(size: size)
     }
 
-    static func headerLogo(
-        for preset: AppThemePreset,
-        size: CGFloat = 18
-    ) -> NSImage? {
-        themedLogo(variant: logoVariant(for: preset), size: size)
-            ?? makeResizedBrandImage(size: size)
-    }
-
     static func appIcon(size: CGFloat = 128) -> NSImage? {
         if let bundledIcon = bundledTraceIcon() {
             return bundledIcon
         }
-
         return makeResizedBrandImage(size: size)
     }
 
     private static func makeResizedBrandImage(size: CGFloat) -> NSImage? {
-        let source = bundledTraceIcon()
-            ?? moduleLogo()
-
-        guard let source else {
+        guard let source = bundledTraceIcon() ?? moduleLogo() else {
             return nil
         }
-
-        return resizedImage(from: source, size: size)
-    }
-
-    private static func themedLogo(
-        variant: BrandLogoVariant,
-        size: CGFloat
-    ) -> NSImage? {
-        guard let source = bundledPNG(named: variant.resourceName) else {
-            return nil
-        }
-
         return resizedImage(from: source, size: size)
     }
 
@@ -109,7 +70,6 @@ enum BrandAssets {
     }
 
     private static func bundledTraceIcon() -> NSImage? {
-        // NSImage(named:) checks CFBundleIconFile in Info.plist automatically
         if let named = NSImage(named: "Trace") {
             return named
         }
@@ -125,26 +85,6 @@ enum BrandAssets {
                   let image = NSImage(contentsOf: candidate) else {
                 continue
             }
-
-            return image
-        }
-
-        return nil
-    }
-
-    private static func bundledPNG(named name: String) -> NSImage? {
-        let candidates: [URL?] = [
-            AppResourceBundle.url(forResource: name, withExtension: "png"),
-            Bundle.main.url(forResource: name, withExtension: "png"),
-            Bundle.main.resourceURL?.appendingPathComponent("\(name).png")
-        ]
-
-        for candidate in candidates {
-            guard let candidate,
-                  let image = NSImage(contentsOf: candidate) else {
-                continue
-            }
-
             return image
         }
 
@@ -163,20 +103,6 @@ enum BrandAssets {
         }
 
         return nil
-    }
-
-    private static func logoVariant(for appearance: NSAppearance) -> BrandLogoVariant {
-        let bestMatch = appearance.bestMatch(from: [.darkAqua, .aqua])
-        return bestMatch == .darkAqua ? .darkBackground : .lightBackground
-    }
-
-    private static func logoVariant(for preset: AppThemePreset) -> BrandLogoVariant {
-        switch preset {
-        case .dark:
-            return .darkBackground
-        case .light, .paper, .dune:
-            return .lightBackground
-        }
     }
 
     private static func resizedImage(from source: NSImage, size: CGFloat) -> NSImage {

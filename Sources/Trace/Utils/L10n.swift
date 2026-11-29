@@ -40,7 +40,7 @@ enum L10n {
 
     // MARK: - Theme Descriptions
 
-    static let themeLightSummary = "参考 Obsidian Light 的灰白底色和紫色强调，更干净、更通用。"
+    static let themeLightSummary = "清爽灰白底色与紫色强调，明亮通透。"
     static let themeDarkSummary = "黑白灰夜间主题，保留足够对比度，避免紫色品牌偏移。"
     static let themePaperSummary = "纸张米白与墨黑正文，适合长时间阅读、整理和静态编辑。"
     static let themeDuneSummary = "燕麦底与陶土橙强调，整体更暖、更柔和，也更有材料感。"

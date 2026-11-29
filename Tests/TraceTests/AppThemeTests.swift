@@ -13,29 +13,6 @@ final class AppThemeTests: XCTestCase {
         }
     }
 
-    func testLegacyCaptureAppearanceMigrationMapping() {
-        XCTAssertEqual(
-            AppThemePreset.migrated(fromLegacyCaptureAppearance: "light"),
-            .light
-        )
-        XCTAssertEqual(
-            AppThemePreset.migrated(fromLegacyCaptureAppearance: "dark"),
-            .dark
-        )
-        XCTAssertNil(AppThemePreset.migrated(fromLegacyCaptureAppearance: nil))
-        XCTAssertNil(AppThemePreset.migrated(fromLegacyCaptureAppearance: "unknown"))
-    }
-
-    func testLegacyThemeAliasesMapIntoFourSupportedPresets() {
-        XCTAssertEqual(AppThemePreset.resolved(fromStoredRawValue: "classicLight"), .light)
-        XCTAssertEqual(AppThemePreset.resolved(fromStoredRawValue: "classicDark"), .dark)
-        XCTAssertEqual(AppThemePreset.resolved(fromStoredRawValue: "obsidian"), .dark)
-        XCTAssertEqual(AppThemePreset.resolved(fromStoredRawValue: "linear"), .dark)
-        XCTAssertEqual(AppThemePreset.resolved(fromStoredRawValue: "cursor"), .dark)
-        XCTAssertEqual(AppThemePreset.resolved(fromStoredRawValue: "notion"), .paper)
-        XCTAssertEqual(AppThemePreset.resolved(fromStoredRawValue: "anthropic"), .dune)
-    }
-
     func testEveryThemePreservesItsPresetIdentity() {
         for preset in AppThemePreset.allCases {
             let theme = preset.theme
@@ -52,49 +29,14 @@ final class AppThemeTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: SettingKeys.appThemePreset), AppThemePreset.dark.rawValue)
     }
 
-    func testStoredThemeAliasTakesPrecedenceOverLegacyAppearance() {
+    func testUnknownStoredThemeFallsBackToDefaultValue() {
         let defaults = makeDefaults(suffix: #function)
-        defaults.set("cursor", forKey: SettingKeys.appThemePreset)
-        defaults.set("light", forKey: LegacySettingKeys.captureAppearance)
+        defaults.set("nonexistent-theme", forKey: SettingKeys.appThemePreset)
 
         let settings = AppSettings(defaults: defaults, fileManager: .default)
 
-        XCTAssertEqual(settings.appThemePreset, .dark)
-        XCTAssertEqual(defaults.string(forKey: SettingKeys.appThemePreset), AppThemePreset.dark.rawValue)
-    }
-
-    func testLegacyLightThemeMigratesToClassicLight() {
-        let defaults = makeDefaults(suffix: #function)
-        defaults.set("light", forKey: LegacySettingKeys.captureAppearance)
-
-        let settings = AppSettings(defaults: defaults, fileManager: .default)
-
-        XCTAssertEqual(settings.appThemePreset, .light)
-        XCTAssertEqual(defaults.string(forKey: SettingKeys.appThemePreset), AppThemePreset.light.rawValue)
-    }
-
-    func testLegacyDarkThemeMigratesToClassicDark() {
-        let defaults = makeDefaults(suffix: #function)
-        defaults.set("dark", forKey: LegacySettingKeys.captureAppearance)
-
-        let settings = AppSettings(defaults: defaults, fileManager: .default)
-
-        XCTAssertEqual(settings.appThemePreset, .dark)
-        XCTAssertEqual(defaults.string(forKey: SettingKeys.appThemePreset), AppThemePreset.dark.rawValue)
-    }
-
-    func testLegacyFlashNoteDefaultsSuiteMigratesIntoTraceNamespace() {
-        let defaults = makeDefaults(prefix: "Trace", suffix: #function)
-        let legacyDefaults = makeDefaults(prefix: "FlashNote", suffix: #function)
-        legacyDefaults.set("/tmp/vault", forKey: LegacySettingKeys.vaultPath)
-        legacyDefaults.set("dark", forKey: LegacySettingKeys.captureAppearance)
-
-        let settings = AppSettings(defaults: defaults, legacyDefaults: legacyDefaults, fileManager: .default)
-
-        XCTAssertEqual(settings.vaultPath, "")
-        XCTAssertEqual(settings.appThemePreset, .dark)
-        XCTAssertNil(defaults.string(forKey: SettingKeys.vaultPath))
-        XCTAssertEqual(defaults.string(forKey: SettingKeys.appThemePreset), AppThemePreset.dark.rawValue)
+        XCTAssertEqual(settings.appThemePreset, .defaultValue)
+        XCTAssertEqual(defaults.string(forKey: SettingKeys.appThemePreset), AppThemePreset.defaultValue.rawValue)
     }
 
     func testUpdatingThemePresetPersistsRawValue() {
@@ -107,8 +49,8 @@ final class AppThemeTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: SettingKeys.appThemePreset), AppThemePreset.dune.rawValue)
     }
 
-    private func makeDefaults(prefix: String = "Trace", suffix: String) -> UserDefaults {
-        let suiteName = "\(prefix)Tests.AppThemeTests.\(suffix)"
+    private func makeDefaults(suffix: String) -> UserDefaults {
+        let suiteName = "TraceTests.AppThemeTests.\(suffix)"
         guard let defaults = UserDefaults(suiteName: suiteName) else {
             fatalError("Unable to create test defaults suite: \(suiteName)")
         }

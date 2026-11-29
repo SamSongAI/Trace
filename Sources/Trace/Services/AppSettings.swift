@@ -55,20 +55,6 @@ enum SettingKeys {
     static let lastUsedSectionIndex = "trace.lastUsedSectionIndex"
 }
 
-enum LegacySettingKeys {
-    static let bundleIdentifier = "com.flashnote.app"
-    static let vaultPath = "flashnote.vaultPath"
-    static let hotKeyCode = "flashnote.hotKeyCode"
-    static let hotKeyModifiers = "flashnote.hotKeyModifiers"
-    static let launchAtLogin = "flashnote.launchAtLogin"
-    static let panelOriginX = "flashnote.panel.originX"
-    static let panelOriginY = "flashnote.panel.originY"
-    static let panelWidth = "flashnote.panel.width"
-    static let panelHeight = "flashnote.panel.height"
-    static let appThemePreset = "flashnote.appThemePreset"
-    static let captureAppearance = "flashnote.captureAppearance"
-}
-
 enum VaultPathValidationIssue: Equatable {
     case empty
     case doesNotExist
@@ -193,16 +179,10 @@ final class AppSettings: ObservableObject {
 
     init(
         defaults: UserDefaults = .standard,
-        legacyDefaults: UserDefaults? = nil,
         fileManager: FileManager = .default
     ) {
         self.defaults = defaults
         self.fileManager = fileManager
-
-        Self.migrateLegacyDefaultsIfNeeded(
-            into: defaults,
-            legacyDefaults: legacyDefaults ?? Self.defaultLegacyDefaults(for: defaults)
-        )
 
         vaultPath = defaults.string(forKey: SettingKeys.vaultPath) ?? ""
         dailyFolderName = defaults.object(forKey: SettingKeys.dailyFolderName) as? String ?? "Daily"
@@ -231,12 +211,9 @@ final class AppSettings: ObservableObject {
         } else {
             launchAtLogin = defaults.bool(forKey: SettingKeys.launchAtLogin)
         }
-        let storedThemeRawValue = defaults.string(forKey: SettingKeys.appThemePreset)
-        if let storedThemePreset = AppThemePreset.resolved(fromStoredRawValue: storedThemeRawValue) {
+        if let storedThemeRawValue = defaults.string(forKey: SettingKeys.appThemePreset),
+           let storedThemePreset = AppThemePreset(rawValue: storedThemeRawValue) {
             appThemePreset = storedThemePreset
-            if storedThemeRawValue != storedThemePreset.rawValue {
-                defaults.set(storedThemePreset.rawValue, forKey: SettingKeys.appThemePreset)
-            }
         } else {
             appThemePreset = .defaultValue
             defaults.set(AppThemePreset.defaultValue.rawValue, forKey: SettingKeys.appThemePreset)
@@ -372,74 +349,6 @@ final class AppSettings: ObservableObject {
         defaults.set(frame.origin.y, forKey: SettingKeys.panelOriginY)
         defaults.set(frame.size.width, forKey: SettingKeys.panelWidth)
         defaults.set(frame.size.height, forKey: SettingKeys.panelHeight)
-    }
-
-    private static func defaultLegacyDefaults(for defaults: UserDefaults) -> UserDefaults? {
-        defaults === UserDefaults.standard ? UserDefaults(suiteName: LegacySettingKeys.bundleIdentifier) : nil
-    }
-
-    private static func migrateLegacyDefaultsIfNeeded(
-        into defaults: UserDefaults,
-        legacyDefaults: UserDefaults?
-    ) {
-        let legacyPairs = [
-            (SettingKeys.hotKeyCode, LegacySettingKeys.hotKeyCode),
-            (SettingKeys.hotKeyModifiers, LegacySettingKeys.hotKeyModifiers),
-            (SettingKeys.launchAtLogin, LegacySettingKeys.launchAtLogin),
-            (SettingKeys.panelOriginX, LegacySettingKeys.panelOriginX),
-            (SettingKeys.panelOriginY, LegacySettingKeys.panelOriginY),
-            (SettingKeys.panelWidth, LegacySettingKeys.panelWidth),
-            (SettingKeys.panelHeight, LegacySettingKeys.panelHeight),
-        ]
-
-        for (newKey, oldKey) in legacyPairs {
-            migrateLegacyValueIfNeeded(into: defaults, newKey: newKey, oldKey: oldKey, legacyDefaults: legacyDefaults)
-        }
-
-        if defaults.object(forKey: SettingKeys.appThemePreset) == nil {
-            if let legacyThemeRawValue = legacyString(
-                forKey: LegacySettingKeys.appThemePreset,
-                in: defaults,
-                legacyDefaults: legacyDefaults
-            ), let resolvedThemePreset = AppThemePreset.resolved(fromStoredRawValue: legacyThemeRawValue) {
-                defaults.set(resolvedThemePreset.rawValue, forKey: SettingKeys.appThemePreset)
-            } else if let migratedThemePreset = AppThemePreset.migrated(
-                fromLegacyCaptureAppearance: legacyString(
-                    forKey: LegacySettingKeys.captureAppearance,
-                    in: defaults,
-                    legacyDefaults: legacyDefaults
-                )
-            ) {
-                defaults.set(migratedThemePreset.rawValue, forKey: SettingKeys.appThemePreset)
-            }
-        }
-    }
-
-    private static func migrateLegacyValueIfNeeded(
-        into defaults: UserDefaults,
-        newKey: String,
-        oldKey: String,
-        legacyDefaults: UserDefaults?
-    ) {
-        guard defaults.object(forKey: newKey) == nil else { return }
-        guard let legacyValue = legacyObject(forKey: oldKey, in: defaults, legacyDefaults: legacyDefaults) else { return }
-        defaults.set(legacyValue, forKey: newKey)
-    }
-
-    private static func legacyObject(
-        forKey key: String,
-        in defaults: UserDefaults,
-        legacyDefaults: UserDefaults?
-    ) -> Any? {
-        defaults.object(forKey: key) ?? legacyDefaults?.object(forKey: key)
-    }
-
-    private static func legacyString(
-        forKey key: String,
-        in defaults: UserDefaults,
-        legacyDefaults: UserDefaults?
-    ) -> String? {
-        legacyObject(forKey: key, in: defaults, legacyDefaults: legacyDefaults) as? String
     }
 
     private func updateLaunchAtLogin() {

@@ -17,17 +17,8 @@ struct KeyboardShortcut: Equatable {
         Self.modifierSymbols(for: modifiers) + Self.keyLabel(for: keyCode)
     }
 
-    var hasModifier: Bool {
-        modifiers != 0
-    }
-
     var isReservedSectionSwitch: Bool {
         modifiers & UInt32(cmdKey) != 0 && Self.sectionSwitchKeyCodes.contains(keyCode)
-    }
-
-    func matches(_ event: NSEvent) -> Bool {
-        keyCode == UInt32(event.keyCode)
-            && modifiers == Self.sanitizedCarbonModifiers(event.modifierFlags)
     }
 
     static func from(event: NSEvent) -> KeyboardShortcut {

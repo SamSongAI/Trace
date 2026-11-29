@@ -32,16 +32,6 @@ final class CaptureReliabilityTests: XCTestCase {
         XCTAssertFalse(context.viewModel.isSending)
     }
 
-    func testLegacyAgentModeStillCapturesToInbox() throws {
-        let context = try makeContext()
-        context.defaults.set("agent", forKey: "trace.noteWriteMode")
-        context.viewModel.text = "旧 Agent 模式也能记录"
-        context.controller.saveCurrentNote()
-        XCTAssertEqual(context.viewModel.text, "")
-        XCTAssertTrue(try String(contentsOf: context.writer.dailyNoteFileURL(), encoding: .utf8).contains("旧 Agent 模式也能记录"))
-        XCTAssertEqual(context.defaults.string(forKey: "trace.noteWriteMode"), "agent")
-    }
-
     func testMissingLibraryDoesNotCreateAMistypedRoot() throws {
         let context = try makeContext()
         let missingPath = context.settings.vaultPath + "/mistyped-library"
@@ -52,19 +42,6 @@ final class CaptureReliabilityTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: missingPath))
         XCTAssertEqual(context.settings.draftText, "保留在草稿中，先修正保存位置")
         XCTAssertFalse(context.viewModel.isSending)
-    }
-
-    func testLegacyThreadSelectionCannotRedirectQuickCapture() throws {
-        let context = try makeContext()
-        context.defaults.set("thread", forKey: "trace.noteWriteMode")
-        context.defaults.set(Data("[{\"name\":\"旧目标\",\"targetFile\":\"Review/Thread.md\",\"order\":0}]".utf8), forKey: "trace.threadConfigs")
-        context.viewModel.text = "快捷捕获固定写入随手记"
-        context.controller.saveCurrentNote()
-        let expected = try context.writer.dailyNoteFileURL()
-        XCTAssertEqual(context.viewModel.lastSavedURL, expected)
-        XCTAssertTrue(try String(contentsOf: expected, encoding: .utf8).contains("快捷捕获固定写入随手记"))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: context.settings.vaultPath + "/Review/Thread.md"))
-        XCTAssertEqual(context.defaults.string(forKey: "trace.noteWriteMode"), "thread")
     }
 
     func testRepeatedSaveDoesNotDuplicateOrClearTheNextDraft() throws {
