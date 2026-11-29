@@ -49,6 +49,19 @@
                                    └──⌘O──▶ 内置本地时间链 (127.0.0.1 只读)
 ```
 
+<table>
+  <tr>
+    <td width="40%" align="center" valign="top">
+      <img src="assets/capture-panel.png" alt="Trace 浮动捕获面板" /><br/>
+      <sub><strong>浮动捕获面板</strong>（支持 <code>⌘1</code>–<code>⌘9</code> 分区、截图粘贴与四套主题）</sub>
+    </td>
+    <td width="60%" align="center" valign="top">
+      <img src="assets/timeline-view.png" alt="Trace Mempool 本地时间链视图" /><br/>
+      <sub><strong>内置本地时间链 <code>⌘O</code></strong>（按需启动、纯本机只读与全文搜索）</sub>
+    </td>
+  </tr>
+</table>
+
 - **即唤即记**
   - 全局快捷键 `⌘N`（支持自定义）随时唤起，也支持从 Dock 栏或顶部菜单栏点击打开。
   - 按 `⌘↵`（兼容大回车与数字小键盘）保存，居中轻量胶囊提示确认；按 `⌘P` 开启固定模式，适合连续输入多条想法；未发送草稿自动保留。

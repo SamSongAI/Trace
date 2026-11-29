@@ -49,6 +49,19 @@ Any App ──⌘N──▶ Trace Capture Panel ──⌘↵──▶ Daily/yyyy
                                        └──⌘O──▶ Built-in Local Timeline (127.0.0.1 read-only)
 ```
 
+<table>
+  <tr>
+    <td width="40%" align="center" valign="top">
+      <img src="assets/capture-panel.png" alt="Trace Floating Capture Panel" /><br/>
+      <sub><strong>Floating Capture Panel</strong> (Quick sections <code>⌘1</code>–<code>⌘9</code>, image paste &amp; 4 themes)</sub>
+    </td>
+    <td width="60%" align="center" valign="top">
+      <img src="assets/timeline-view.png" alt="Trace Mempool Built-in Local Timeline" /><br/>
+      <sub><strong>Built-In Local Timeline <code>⌘O</code></strong> (Lazy loopback read-only viewer &amp; search)</sub>
+    </td>
+  </tr>
+</table>
+
 - **Instant Capture**
   - Global hotkey (`⌘N`, customizable in Settings) plus Dock icon and menu bar access.
   - Press `⌘↵` (Return or Keypad Enter) to save with a subtle capsule confirmation; press `⌘P` to pin the panel open for rapid-fire capture; unsent drafts are preserved automatically.
