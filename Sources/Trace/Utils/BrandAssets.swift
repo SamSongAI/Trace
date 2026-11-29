@@ -18,7 +18,7 @@ private enum BrandLogoVariant {
 enum BrandAssets {
     static let displayName = "Trace"
     static let slogan = "Thought is leverage, Leave a trace."
-    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.2.5"
+    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.0"
 
     static func menuBarLogo(size: CGFloat = 18) -> NSImage? {
         makeMenuBarTemplateLogo(size: size)

@@ -5,7 +5,6 @@ on:
     paths:
       - 'Sources/**'
       - 'Tests/**'
-      - 'WorkspaceWeb/**'
       - 'Package.*'
       - 'scripts/**'
       - '.github/workflows/trace-macos-check.yml'
@@ -13,7 +12,6 @@ on:
     paths:
       - 'Sources/**'
       - 'Tests/**'
-      - 'WorkspaceWeb/**'
       - 'Package.*'
       - 'scripts/**'
       - '.github/workflows/trace-macos-check.yml'
@@ -26,9 +24,4 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: WorkspaceWeb/package-lock.json
       - run: ./scripts/trace.sh check

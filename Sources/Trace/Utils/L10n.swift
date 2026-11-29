@@ -1,7 +1,6 @@
 import Foundation
 
 /// Centralized localization strings. All UI text reads from `AppSettings.shared.language`.
-/// Views that observe `AppSettings` will automatically refresh when language changes.
 enum L10n {
     private static func s(_ zh: String, _ ja: String, _ en: String) -> String {
         switch AppSettings.shared.language {
@@ -11,88 +10,9 @@ enum L10n {
         }
     }
 
-    // MARK: - Settings Labels
-
-    static var dateChineseWeekday: String { s("中文日期与星期", "中国語の日付と曜日", "Chinese Date and Weekday") }
-    static var dateChinese: String { s("中文日期", "中国語の日付", "Chinese Date") }
-    static var dateNumeric: String { s("数字日期", "数字の日付", "Numeric Date") }
-    static var dateNumericWeekday: String { s("数字日期与星期", "数字の日付と曜日", "Numeric Date and Weekday") }
-    static var dateFolderHierarchy: String { s("按年月分文件夹", "年・月別フォルダ", "Year and Month Folders") }
-
     // MARK: - Shortcut Names
 
     static var shortcutPinPanel: String { s("固定面板", "パネルを固定", "Pin Panel") }
-
-    // MARK: - Shortcut Recorder
-
-    static func shortcutConflict(with name: String) -> String {
-        s("与「\(name)」冲突",
-          "「\(name)」と競合しています",
-          "Conflicts with \"\(name)\"")
-    }
-
-    // MARK: - Write Mode
-
-    static var writeModeDailyTitle: String { s("日记", "デイリー", "Daily") }
-    static var writeModeDailyDestination: String { s("追加到当天日记", "今日のデイリーに追加", "Append to today's daily") }
-    static var writeModeDailySummary: String {
-        s("追加到当天的日记文件，适合快速收集和后续整理。",
-          "今日のデイリーファイルに追加。素早いメモや後での整理に最適。",
-          "Append to today's daily file. Great for quick capture and later review.")
-    }
-    static var writeModeDailyTarget: String {
-        s("按模块追加到当天日记，底部保留自定义模块切换。",
-          "セクションごとに今日のデイリーに追加。下部でセクション切替可能。",
-          "Append by section to today's daily note, with section switching at bottom.")
-    }
-
-    // MARK: - Thread Mode
-
-    static var writeModeDailyCompact: String { s("Note", "Note", "Note") }
-    static var writeModeThreadTitle: String { s("线程", "スレッド", "Thread") }
-    static var writeModeThreadCompact: String { s("Thread", "Thread", "Thread") }
-    static var writeModeThreadDestination: String { s("追加到线程", "スレッドに追加", "Append to thread") }
-    static var writeModeThreadSummary: String {
-        s("按主题追加到对应线程文件，适合连续追踪同一话题。",
-          "テーマごとに対応するスレッドファイルに追加。同じトピックの継続的なトラッキングに最適。",
-          "Append to corresponding thread file by topic. Great for continuous tracking of the same topic.")
-    }
-    static var writeModeThreadTarget: String {
-        s("按主题追加到对应线程文件，方便连续追踪。",
-          "テーマごとに対応するスレッドファイルに追加。継続的なトラッキングに最適。",
-          "Append to corresponding thread file by topic for continuous tracking.")
-    }
-
-    // MARK: - Agent Mode
-
-    static var writeModeAgentCompact: String { s("Agent", "Agent", "Agent") }
-
-    // MARK: - Entry Theme Presets
-
-    static var entryCodeBlock: String { s("代码块", "コードブロック", "Code Block") }
-    static var entryPlainText: String { s("普通文本（推荐）", "テキスト（推奨）", "Plain Text (Recommended)") }
-    static var entryQuote: String { s("引用", "引用", "Quote") }
-    static var entryPlainTextHint: String {
-        s("直接保存文字、链接和图片，并附上保存时间。适合日常记录。",
-          "テキスト・リンク・画像を保存時刻とともに保存。日常のメモに適しています。",
-          "Save text, links and images with a timestamp. Good for everyday notes.")
-    }
-    static var entryQuoteHint: String {
-        s("用引用块区分每条记录，链接和图片仍可正常显示。",
-          "引用ブロックでノートを区別。リンクや画像も表示できます。",
-          "Separate notes with quote blocks. Links and images still display normally.")
-    }
-    static var entryCodeBlockHint: String {
-        s("保留原始排版；链接和图片会以文本显示。",
-          "元の書式を保持。リンクや画像はテキストとして表示されます。",
-          "Keep the original spacing. Links and images display as text.")
-    }
-
-    // MARK: - Separator Styles
-
-    static var separatorNone: String { s("仅空行", "空行のみ", "Empty lines only") }
-    static var separatorHorizontalRule: String { s("--- 分割线", "--- 区切り線", "--- divider") }
-    static var separatorAsteriskRule: String { s("*** 分割线", "*** 区切り線", "*** divider") }
 
     // MARK: - Vault Validation
 
@@ -119,15 +39,6 @@ enum L10n {
 
     // MARK: - Capture Panel
 
-    static func captureDestination(_ name: String) -> String {
-        s("追加到「\(name)」", "「\(name)」に追加", "Append to \"\(name)\"")
-    }
-    static func captureModeHelp(_ shortcut: String) -> String {
-        s("切换 Note / Thread（\(shortcut)）", "Note / Thread を切り替え（\(shortcut)）", "Switch Note / Thread (\(shortcut))")
-    }
-    static func captureSaveHelp(_ shortcut: String) -> String {
-        s("保存到下方所示文件（\(shortcut)）", "表示中のファイルに保存（\(shortcut)）", "Save to the shown file (\(shortcut))")
-    }
     static var pinPanelHelp: String {
         s("固定面板，保存后不关闭 (⌘P)",
           "パネルを固定、保存後も閉じない (⌘P)",
@@ -137,6 +48,7 @@ enum L10n {
     // MARK: - Toast & Alerts
 
     static var emptyNotSaved: String { s("内容为空，未保存", "内容が空のため保存されませんでした", "Empty content, not saved") }
+    static var openSettings: String { s("打开设置", "設定を開く", "Open Settings") }
 
     // MARK: - Global Hotkey Alert
 
@@ -212,5 +124,4 @@ enum L10n {
           "オートミールの背景と陶土オレンジのアクセント。温かみのある質感。",
           "Oat background with clay-orange accent, warm and tactile.")
     }
-
 }

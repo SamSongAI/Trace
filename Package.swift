@@ -18,8 +18,6 @@ let package = Package(
             resources: [
                 .process("Resources/trace-app-icon.svg"),
                 .process("Resources/logo.png"),
-                .process("Resources/ThirdPartyNotices.txt"),
-                .copy("Resources/WorkspaceWeb"),
                 .process("trace-logo-dark.png"),
                 .process("trace-logo-light.png")
             ]

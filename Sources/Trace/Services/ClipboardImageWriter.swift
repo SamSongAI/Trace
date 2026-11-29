@@ -55,15 +55,26 @@ final class ClipboardImageWriter {
             throw ClipboardImageWriterError.invalidVaultPath
         }
 
-        let assetsFolder = settings.imageAssetsFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let assetsName = assetsFolder.isEmpty ? "assets" : assetsFolder
+        let trimmedDaily = settings.dailyFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedAssets = settings.imageAssetsFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let assetsName = trimmedAssets.isEmpty ? "assets" : trimmedAssets
+
+        guard DailyNoteWriter.isSafeRelativeFolderPath(trimmedDaily),
+              DailyNoteWriter.isSafeRelativeFolderPath(assetsName) else {
+            throw ClipboardImageWriterError.invalidVaultPath
+        }
 
         let vaultURL = URL(fileURLWithPath: trimmedVaultPath, isDirectory: true)
-        let target = vaultURL
-            .appendingPathComponent(settings.dailyFolderName, isDirectory: true)
+        let dailyBase = trimmedDaily.isEmpty
+            ? vaultURL
+            : vaultURL.appendingPathComponent(trimmedDaily, isDirectory: true)
+        let target = dailyBase
             .appendingPathComponent(assetsName, isDirectory: true)
             .appendingPathComponent(dayFolderString(for: date), isDirectory: true)
-        guard target.isWritableTargetInside(vaultURL) else { throw ClipboardImageWriterError.invalidVaultPath }
+
+        guard target.isWritableTargetInside(vaultURL) else {
+            throw ClipboardImageWriterError.invalidVaultPath
+        }
         return target
     }
 

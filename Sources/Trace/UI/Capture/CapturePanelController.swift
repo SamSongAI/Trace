@@ -40,6 +40,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         super.init()
         bindPinnedBehavior()
         bindDraftState()
+        bindThemeAppearance()
     }
 
     func toggle() {
@@ -116,6 +117,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             settings: settings,
             onSave: { [weak self] in self?.saveCurrentNote() },
             onClose: { [weak self] in self?.hide() },
+            onOpenSettings: { NotificationCenter.default.post(name: .traceOpenSettings, object: nil) },
             onPasteImages: { [weak self] images in
                 self?.markdownForPastedImages(images) ?? []
             }
@@ -147,9 +149,14 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 return event
             }
 
-            if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-               event.charactersIgnoringModifiers?.lowercased() == "p" {
-                viewModel.pinned.toggle(); return nil
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            if flags == .command, event.charactersIgnoringModifiers?.lowercased() == "p" {
+                viewModel.pinned.toggle()
+                return nil
+            }
+            if flags == .command, event.charactersIgnoringModifiers == "," {
+                NotificationCenter.default.post(name: .traceOpenSettings, object: nil)
+                return nil
             }
             if event.keyCode == UInt16(kVK_Escape) {
                 if let editor = panel.firstResponder as? NSTextView, editor.hasMarkedText() { return event }
@@ -157,8 +164,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 return nil
             }
 
-            if event.keyCode == UInt16(kVK_Return),
-               event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command {
+            if event.keyCode == UInt16(kVK_Return), flags == .command {
                 saveCurrentNote()
                 return nil
             }
@@ -294,7 +300,6 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             let destination = try destinationURL(at: savedAt)
             try writer.saveCapture(text: trimmedText, now: savedAt)
             viewModel.lastSavedURL = destination
-            NotificationCenter.default.post(name: .traceNotesChanged, object: nil)
 
             // Clear only the text that was just written. Feedback must not clear a later draft.
             viewModel.resetInput()
@@ -362,9 +367,12 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         let vaultPath = settings.vaultPath.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !vaultPath.isEmpty else { return nil }
 
-        return (vaultPath as NSString)
-            .appendingPathComponent(settings.dailyFolderName)
-            .appending("/\(relativePath)")
+        let trimmedDaily = settings.dailyFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
+        var url = URL(fileURLWithPath: vaultPath, isDirectory: true)
+        if !trimmedDaily.isEmpty {
+            url = url.appendingPathComponent(trimmedDaily, isDirectory: true)
+        }
+        return url.appendingPathComponent(relativePath, isDirectory: false).path
     }
 
     private func bindPinnedBehavior() {
@@ -384,7 +392,15 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 self?.settings.draftText = text
             }
             .store(in: &cancellables)
+    }
 
+    private func bindThemeAppearance() {
+        settings.$appThemePreset
+            .receive(on: RunLoop.main)
+            .sink { [weak self] preset in
+                self?.panel?.appearance = NSAppearance(named: preset == .dark ? .darkAqua : .aqua)
+            }
+            .store(in: &cancellables)
     }
 
     private func destinationURL(at date: Date = Date()) throws -> URL {

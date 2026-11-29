@@ -1,12 +1,13 @@
 import AppKit
 import SwiftUI
 
-/// Quick capture has one destination and one job: save a thought to 随手记.
+/// Quick capture has one destination and one job: save a thought to today's daily note.
 struct CaptureView: View {
     @ObservedObject var viewModel: CaptureViewModel
     @ObservedObject var settings: AppSettings
     let onSave: () -> Void
     let onClose: () -> Void
+    let onOpenSettings: () -> Void
     let onPasteImages: (([NSImage]) -> [String])?
     @State private var inputFocused = false
     @State private var previewImagePath: String?
@@ -26,7 +27,7 @@ struct CaptureView: View {
                 HStack(alignment: .top) {
                     Text(error).font(.system(size: 12)).foregroundStyle(theme.textSecondary)
                     if !settings.hasValidVaultPath {
-                        Button("选择笔记库") { NotificationCenter.default.post(name: .traceOpenLibrary, object: nil) }
+                        Button("打开设置", action: onOpenSettings)
                     }
                 }.padding(.horizontal, 16).padding(.bottom, 8)
             }
@@ -35,10 +36,10 @@ struct CaptureView: View {
                 if let message = viewModel.toastMessage {
                     Text(message).font(.system(size: 11)).foregroundStyle(theme.textSecondary)
                 } else {
-                    Text(settings.hasVaultPath ? "\(URL(fileURLWithPath: settings.vaultPath).lastPathComponent) · 随手记" : "未选择笔记库")
+                    Text(footerDestinationText)
                         .font(.system(size: 11)).foregroundStyle(theme.textSecondary)
                         .lineLimit(1).truncationMode(.middle)
-                        .help(settings.hasVaultPath ? "保存到当前笔记库的随手记，每日一个 Markdown 文件。\n\(settings.vaultPath)" : "请先在主窗口选择笔记库")
+                        .help(footerDestinationHelp)
                 }
                 Spacer(minLength: 8)
                 Button(action: onSave) {
@@ -48,7 +49,7 @@ struct CaptureView: View {
                     }
                 }.buttonStyle(.borderedProminent).controlSize(.large).tint(theme.accentStrong)
                     .disabled(viewModel.isSending || viewModel.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .accessibilityLabel("保存到随手记")
+                    .accessibilityLabel("保存到今日日记")
             }.padding(.horizontal, 12).padding(.vertical, 10).background(theme.chromeBackground)
         }
         .frame(minWidth: 360, minHeight: 220)
@@ -84,6 +85,18 @@ struct CaptureView: View {
         .onReceive(NotificationCenter.default.publisher(for: .traceFocusInput)) { _ in inputFocused = true }
     }
 
+    private var footerDestinationText: String {
+        guard settings.hasVaultPath else { return "未配置笔记库" }
+        return settings.dailyNotePreviewRelativePath()
+    }
+
+    private var footerDestinationHelp: String {
+        guard settings.hasVaultPath else { return "请先在设置中选择笔记库文件夹" }
+        let vaultRoot = settings.vaultPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        let relativePath = settings.dailyNotePreviewRelativePath()
+        return "\(vaultRoot)/\(relativePath)"
+    }
+
     private var header: some View {
         HStack(spacing: 6) {
             Text(BrandAssets.displayName)
@@ -106,6 +119,16 @@ struct CaptureView: View {
             .help(L10n.pinPanelHelp)
             .accessibilityLabel(L10n.shortcutPinPanel)
             .accessibilityAddTraits(viewModel.pinned ? .isSelected : [])
+
+            Button(action: onOpenSettings) {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(theme.iconMuted)
+                    .frame(width: 24, height: 24)
+            }
+            .buttonStyle(.plain)
+            .help("设置（⌘,）")
+            .accessibilityLabel("打开设置")
 
             Button(action: onClose) {
                 Image(systemName: "xmark").font(.system(size: 11, weight: .medium))
@@ -171,5 +194,4 @@ struct CaptureView: View {
                 .replacingOccurrences(of: markdown, with: "")
         }
     }
-
 }

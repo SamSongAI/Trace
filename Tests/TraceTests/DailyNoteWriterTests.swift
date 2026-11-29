@@ -12,14 +12,7 @@ final class DailyNoteWriterTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         suite = "Trace.WriterTests." + UUID().uuidString
         defaults = UserDefaults(suiteName: suite)!
-        defaults.set(root.path, forKey: "trace.vaultPath")
-        defaults.set("../outside", forKey: "trace.dailyFolderName")
-        defaults.set("yyyy/MM/dd", forKey: "trace.dailyFileDateFormat")
-        defaults.set("agent", forKey: "trace.noteWriteMode")
-        defaults.set("markdownQuote", forKey: "trace.dailyEntryThemePreset")
-        defaults.set(["旧分类"], forKey: "trace.sectionTitles")
-        defaults.set("旧标签", forKey: "trace.libraryDraftTag")
-        defaults.set("旧库草稿", forKey: "trace.libraryDraftText")
+        defaults.set(root.path, forKey: SettingKeys.vaultPath)
         settings = AppSettings(defaults: defaults)
     }
 
@@ -28,57 +21,136 @@ final class DailyNoteWriterTests: XCTestCase {
         try FileManager.default.removeItem(at: root)
     }
 
-    func testLegacySettingsCannotRedirectOrFormatNewCaptures() throws {
+    func testDefaultPathAndTimestampedAppendFormat() throws {
         let writer = DailyNoteWriter(settings: settings)
-        let date = Date(timeIntervalSince1970: 1_800_000_000)
-        try writer.saveCapture(text: "正文 #原文标签", now: date)
+        let date = makeDate(year: 2026, month: 11, day: 29, hour: 14, minute: 30)
+
+        try writer.saveCapture(text: "第一条想法 #随想", now: date)
         let file = try writer.dailyNoteFileURL(for: date)
-        XCTAssertEqual(file.deletingLastPathComponent(), root.appendingPathComponent("Daily", isDirectory: true))
-        XCTAssertTrue(file.lastPathComponent.range(of: #"^\d{4}-\d{2}-\d{2}\.md$"#, options: .regularExpression) != nil)
+
+        XCTAssertEqual(file.deletingLastPathComponent().standardizedFileURL,
+                       root.appendingPathComponent("Daily", isDirectory: true).standardizedFileURL)
+        XCTAssertEqual(file.lastPathComponent, "2026-11-29.md")
+
         let content = try String(contentsOf: file, encoding: .utf8)
         XCTAssertTrue(content.hasPrefix("## "))
-        XCTAssertFalse(content.contains("旧分类"))
-        XCTAssertFalse(content.contains("旧标签"))
-        XCTAssertEqual(MarkdownMemoReader().projection(in: content, fileURL: file, kind: .daily, fallbackDate: date).records.first?.text, "正文 #原文标签")
-        XCTAssertEqual(defaults.string(forKey: "trace.noteWriteMode"), "agent")
-        XCTAssertEqual(MemoLibraryModel(settings: settings).draft, "")
+        XCTAssertTrue(content.contains("第一条想法 #随想"))
     }
 
-    func testAppendingPreservesLegacyBytesAndNewRecordIsReadable() throws {
+    func testCustomDailyFolderAndVaultRootPlacement() throws {
         let writer = DailyNoteWriter(settings: settings)
-        let date = Date()
+        let date = makeDate(year: 2026, month: 11, day: 29, hour: 9, minute: 15)
+
+        settings.dailyFolderName = "日记"
+        XCTAssertEqual(
+            try writer.dailyNoteFileURL(for: date).deletingLastPathComponent().standardizedFileURL,
+            root.appendingPathComponent("日记", isDirectory: true).standardizedFileURL
+        )
+
+        settings.dailyFolderName = "Journal/Daily"
+        XCTAssertEqual(
+            try writer.dailyNoteFileURL(for: date).deletingLastPathComponent().standardizedFileURL,
+            root.appendingPathComponent("Journal/Daily", isDirectory: true).standardizedFileURL
+        )
+
+        settings.dailyFolderName = ""
+        let rootFile = try writer.dailyNoteFileURL(for: date)
+        XCTAssertEqual(rootFile.deletingLastPathComponent().standardizedFileURL, root.standardizedFileURL)
+        try writer.saveCapture(text: "根目录日记", now: date)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: rootFile.path))
+    }
+
+    func testCustomDailyFileDateFormatsIncludingSlashSubdirectories() throws {
+        let writer = DailyNoteWriter(settings: settings)
+        let date = makeDate(year: 2026, month: 3, day: 5, hour: 8, minute: 0)
+
+        settings.dailyFileDateFormat = .chineseShort
+        let chineseShortFile = try writer.dailyNoteFileURL(for: date)
+        XCTAssertEqual(chineseShortFile.lastPathComponent, "2026 3月5日.md")
+
+        settings.dailyFileDateFormat = .chineseFull
+        let chineseFullFile = try writer.dailyNoteFileURL(for: date)
+        XCTAssertTrue(chineseFullFile.lastPathComponent.hasPrefix("2026 3月5日 "))
+        XCTAssertTrue(chineseFullFile.lastPathComponent.hasSuffix(".md"))
+
+        settings.dailyFileDateFormat = .slashDate
+        let slashFile = try writer.dailyNoteFileURL(for: date)
+        XCTAssertTrue(slashFile.path.hasSuffix("/Daily/2026/03/05.md"))
+        try writer.saveCapture(text: "按年月目录保存", now: date)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: slashFile.path))
+    }
+
+    func testAppendingPreservesExistingBytesAndCRLFLineEndings() throws {
+        let writer = DailyNoteWriter(settings: settings)
+        let date = makeDate(year: 2026, month: 11, day: 29, hour: 10, minute: 0)
         let file = try writer.dailyNoteFileURL(for: date)
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let previous = "# 自定义分类\n\n```\n旧记录\n2026-10-16 10:00\n```\n"
+
+        let previous = "---\r\ntags: [daily]\r\n---\r\n\r\n# 今日\r\n\r\n旧记录\r\n"
         try previous.write(to: file, atomically: true, encoding: .utf8)
-        try writer.saveCapture(text: "新记录", now: date)
+
+        try writer.saveCapture(text: "第一行\n第二行", now: date)
         let updated = try String(contentsOf: file, encoding: .utf8)
+
         XCTAssertTrue(updated.hasPrefix(previous))
-        let records = MarkdownMemoReader().projection(in: updated, fileURL: file, kind: .daily, fallbackDate: date).records
-        XCTAssertTrue(records.contains { $0.text == "新记录" })
-        XCTAssertTrue(records.contains { $0.text.contains("旧记录") })
+        XCTAssertTrue(updated.contains("第一行\r\n第二行\r\n"))
     }
 
-    func testMissingRootAndEscapingSymlinkCannotCreateFiles() throws {
+    func testUnsafeFoldersMissingRootAndEscapingSymlinkAreRejected() throws {
+        let writer = DailyNoteWriter(settings: settings)
+
+        settings.dailyFolderName = "../outside"
+        XCTAssertThrowsError(try writer.saveCapture(text: "禁止越界")) { error in
+            XCTAssertEqual(error as? DailyNoteWriterError, .invalidTargetFolderPath)
+        }
+
+        settings.dailyFolderName = "/tmp/outside"
+        XCTAssertThrowsError(try writer.saveCapture(text: "禁止绝对路径")) { error in
+            XCTAssertEqual(error as? DailyNoteWriterError, .invalidTargetFolderPath)
+        }
+
+        settings.dailyFolderName = "Daily"
         settings.vaultPath = root.appendingPathComponent("missing").path
-        XCTAssertThrowsError(try DailyNoteWriter(settings: settings).saveCapture(text: "不能创建库"))
+        XCTAssertThrowsError(try writer.saveCapture(text: "不能自动建库")) { error in
+            XCTAssertEqual(error as? DailyNoteWriterError, .invalidVaultPath)
+        }
         XCTAssertFalse(FileManager.default.fileExists(atPath: settings.vaultPath))
+
         settings.vaultPath = root.path
         let outside = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: outside) }
+
         try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("Daily"), withDestinationURL: outside)
-        XCTAssertThrowsError(try DailyNoteWriter(settings: settings).saveCapture(text: "不能越界"))
+        XCTAssertThrowsError(try writer.saveCapture(text: "不能越界写入软链")) { error in
+            XCTAssertEqual(error as? DailyNoteWriterError, .invalidTargetFolderPath)
+        }
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: outside.path).count, 0)
     }
 
-    func testUnclosedFenceIsNotOverwritten() throws {
+    func testUnclosedCodeFenceIsRejectedWithoutModifyingFile() throws {
         let writer = DailyNoteWriter(settings: settings)
         let file = try writer.dailyNoteFileURL()
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let original = "```swift\n未完成"
+        let original = "```swift\n未闭合代码块"
         try original.write(to: file, atomically: true, encoding: .utf8)
-        XCTAssertThrowsError(try writer.saveCapture(text: "不能吞进代码块"))
+
+        XCTAssertThrowsError(try writer.saveCapture(text: "不能吞进代码块")) { error in
+            XCTAssertEqual(error as? DailyNoteWriterError, .unclosedCodeFence)
+        }
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), original)
+    }
+
+    private func makeDate(year: Int, month: Int, day: Int, hour: Int, minute: Int) -> Date {
+        var components = DateComponents()
+        components.calendar = Calendar(identifier: .gregorian)
+        components.timeZone = TimeZone.current
+        components.year = year
+        components.month = month
+        components.day = day
+        components.hour = hour
+        components.minute = minute
+        components.second = 0
+        return components.date!
     }
 }

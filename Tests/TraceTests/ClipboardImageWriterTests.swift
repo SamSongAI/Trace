@@ -13,6 +13,7 @@ final class ClipboardImageWriterTests: XCTestCase {
         let settings = ClipboardTestSettings(
             vaultPath: tempDir.path,
             dailyFolderName: "Daily",
+            imageAssetsFolderName: "assets",
             hasValidVaultPath: true
         )
         let writer = ClipboardImageWriter(settings: settings)
@@ -32,11 +33,45 @@ final class ClipboardImageWriterTests: XCTestCase {
         let settings = ClipboardTestSettings(
             vaultPath: "",
             dailyFolderName: "Daily",
+            imageAssetsFolderName: "assets",
             hasValidVaultPath: false
         )
         let writer = ClipboardImageWriter(settings: settings)
 
         XCTAssertThrowsError(try writer.saveFromPasteboardImage(makeTestImage())) { error in
+            XCTAssertEqual(error as? ClipboardImageWriterError, .invalidVaultPath)
+        }
+    }
+
+    func testCustomAssetsFolderVaultRootAndTraversalGuard() throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let fixedDate = makeDate(year: 2026, month: 3, day: 3, hour: 23, minute: 50)
+        let dayFormatter = DateFormatter()
+        dayFormatter.locale = Locale(identifier: "en_US_POSIX")
+        dayFormatter.dateFormat = "yyyy-MM-dd"
+        let expectedDay = dayFormatter.string(from: fixedDate)
+
+        let rootSettings = ClipboardTestSettings(
+            vaultPath: tempDir.path,
+            dailyFolderName: "",
+            imageAssetsFolderName: "attachments",
+            hasValidVaultPath: true
+        )
+        let markdown = try ClipboardImageWriter(settings: rootSettings).saveFromPasteboardImage(makeTestImage(), now: fixedDate)
+        XCTAssertTrue(markdown.hasPrefix("![image](attachments/\(expectedDay)/trace-"))
+        let relativePath = extractRelativePath(fromMarkdownImage: markdown)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: tempDir.appendingPathComponent(relativePath).path))
+
+        let unsafeSettings = ClipboardTestSettings(
+            vaultPath: tempDir.path,
+            dailyFolderName: "Daily",
+            imageAssetsFolderName: "../escape",
+            hasValidVaultPath: true
+        )
+        XCTAssertThrowsError(try ClipboardImageWriter(settings: unsafeSettings).saveFromPasteboardImage(makeTestImage(), now: fixedDate)) { error in
             XCTAssertEqual(error as? ClipboardImageWriterError, .invalidVaultPath)
         }
     }
@@ -96,6 +131,6 @@ final class ClipboardImageWriterTests: XCTestCase {
 private struct ClipboardTestSettings: ClipboardImageWritingSettingsProviding {
     let vaultPath: String
     let dailyFolderName: String
-    let imageAssetsFolderName: String = "assets"
+    let imageAssetsFolderName: String
     let hasValidVaultPath: Bool
 }

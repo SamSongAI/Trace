@@ -27,9 +27,45 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     }
 }
 
+enum DailyFileDateFormat: String, CaseIterable, Identifiable {
+    case isoDate = "yyyy-MM-dd"
+    case isoDateWeekday = "yyyy-MM-dd EEEE"
+    case chineseShort = "yyyy M月d日"
+    case chineseFull = "yyyy M月d日 EEEE"
+    case slashDate = "yyyy/MM/dd"
+
+    var id: String { rawValue }
+
+    func formattedFileName(for date: Date = Date()) -> String {
+        let formatter = DateFormatter()
+        switch self {
+        case .isoDate, .slashDate:
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+        case .isoDateWeekday, .chineseShort, .chineseFull:
+            formatter.locale = Locale(identifier: "zh_CN")
+        }
+        formatter.dateFormat = rawValue
+        return formatter.string(from: date) + ".md"
+    }
+
+    var displayTitle: String {
+        "\(rawValue)  →  \(formattedFileName())"
+    }
+
+    static func resolved(fromStored value: String?) -> DailyFileDateFormat {
+        guard let value, let format = DailyFileDateFormat(rawValue: value) else {
+            return .isoDate
+        }
+        return format
+    }
+}
+
 enum SettingKeys {
     static let language = "trace.language"
     static let vaultPath = "trace.vaultPath"
+    static let dailyFolderName = "trace.dailyFolderName"
+    static let dailyFileDateFormat = "trace.dailyFileDateFormat"
+    static let imageAssetsFolderName = "trace.imageAssetsFolderName"
     static let hotKeyCode = "trace.hotKeyCode"
     static let hotKeyModifiers = "trace.hotKeyModifiers"
     static let launchAtLogin = "trace.launchAtLogin"
@@ -91,9 +127,23 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    @Published var dailyFolderName: String {
+        didSet {
+            defaults.set(dailyFolderName, forKey: SettingKeys.dailyFolderName)
+        }
+    }
 
-    let dailyFolderName = "Daily"
-    let imageAssetsFolderName = "assets"
+    @Published var dailyFileDateFormat: DailyFileDateFormat {
+        didSet {
+            defaults.set(dailyFileDateFormat.rawValue, forKey: SettingKeys.dailyFileDateFormat)
+        }
+    }
+
+    @Published var imageAssetsFolderName: String {
+        didSet {
+            defaults.set(imageAssetsFolderName, forKey: SettingKeys.imageAssetsFolderName)
+        }
+    }
 
     @Published var hotKeyCode: UInt32 {
         didSet {
@@ -136,22 +186,6 @@ final class AppSettings: ObservableObject {
         }
     }
 
-    /// Explicit defaults survive a user renaming a project's initial record file.
-    var libraryNavigationStates: [String: [String: String]] {
-        get { defaults.dictionary(forKey: "trace.libraryNavigationStates") as? [String: [String: String]] ?? [:] }
-        set { defaults.set(newValue, forKey: "trace.libraryNavigationStates") }
-    }
-
-    var libraryProjectDefaults: [String: String] {
-        get { defaults.dictionary(forKey: "trace.libraryProjectDefaults") as? [String: String] ?? [:] }
-        set { defaults.set(newValue, forKey: "trace.libraryProjectDefaults") }
-    }
-
-    var libraryWorkspaceDrafts: [String: String] {
-        get { defaults.dictionary(forKey: "trace.libraryWorkspaceDrafts") as? [String: String] ?? [:] }
-        set { defaults.set(newValue, forKey: "trace.libraryWorkspaceDrafts") }
-    }
-
     init(
         defaults: UserDefaults = .standard,
         legacyDefaults: UserDefaults? = nil,
@@ -167,6 +201,9 @@ final class AppSettings: ObservableObject {
 
         language = AppLanguage(rawValue: defaults.string(forKey: SettingKeys.language) ?? "") ?? .systemDefault
         vaultPath = defaults.string(forKey: SettingKeys.vaultPath) ?? ""
+        dailyFolderName = defaults.object(forKey: SettingKeys.dailyFolderName) as? String ?? "Daily"
+        dailyFileDateFormat = DailyFileDateFormat.resolved(fromStored: defaults.string(forKey: SettingKeys.dailyFileDateFormat))
+        imageAssetsFolderName = defaults.string(forKey: SettingKeys.imageAssetsFolderName) ?? "assets"
         hotKeyCode = {
             let value = defaults.integer(forKey: SettingKeys.hotKeyCode)
             return value == 0 ? Self.defaultGlobalHotKeyCode : UInt32(value)
@@ -219,6 +256,13 @@ final class AppSettings: ObservableObject {
 
     var appTheme: TraceTheme {
         appThemePreset.theme
+    }
+
+    func dailyNotePreviewRelativePath(for date: Date = Date()) -> String {
+        let trimmedFolder = dailyFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fileName = dailyFileDateFormat.formattedFileName(for: date)
+        guard !trimmedFolder.isEmpty else { return fileName }
+        return "\(trimmedFolder)/\(fileName)"
     }
 
     func savedPanelFrame() -> NSRect? {
@@ -283,7 +327,6 @@ final class AppSettings: ObservableObject {
                 defaults.set(migratedThemePreset.rawValue, forKey: SettingKeys.appThemePreset)
             }
         }
-
     }
 
     private static func migrateLegacyValueIfNeeded(
