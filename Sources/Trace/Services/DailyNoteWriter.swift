@@ -97,7 +97,7 @@ final class DailyNoteWriter {
     static func appendingRecord(_ text: String, to expected: String, now: Date) throws -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        // An open Markdown fence would swallow the appended heading. Never modify user source implicitly.
+        // An open Markdown fence would swallow the appended entry. Never modify user source implicitly.
         var fence: (Character, Int)?
         for line in expected.components(separatedBy: .newlines) {
             let value = line.trimmingCharacters(in: .whitespaces)
@@ -116,16 +116,80 @@ final class DailyNoteWriter {
         let newline = expected.contains("\r\n") ? "\r\n" : "\n"
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        formatter.dateFormat = "HH:mm"
+        let timestampHeader = "- `\(formatter.string(from: now))`"
 
-        let separator = expected.isEmpty
-            ? ""
-            : (expected.hasSuffix(newline + newline) ? "" : expected.hasSuffix(newline) ? newline : newline + newline)
-        let body = trimmed
+        let normalizedBody = trimmed
             .replacingOccurrences(of: "\r\n", with: "\n")
-            .replacingOccurrences(of: "\n", with: newline)
+            .replacingOccurrences(of: "\r", with: "\n")
+        let lines = normalizedBody.components(separatedBy: "\n")
 
-        return expected + separator + "## " + formatter.string(from: now) + newline + newline + body + newline
+        var formattedLines: [String] = []
+        if let firstLine = lines.first {
+            if startsWithMarkdownBlock(firstLine) {
+                formattedLines.append(timestampHeader)
+                for line in lines {
+                    formattedLines.append(line.isEmpty ? "" : "  " + line)
+                }
+            } else {
+                formattedLines.append("\(timestampHeader) \(firstLine)")
+                for line in lines.dropFirst() {
+                    formattedLines.append(line.isEmpty ? "" : "  " + line)
+                }
+            }
+        }
+        let formattedEntry = formattedLines.joined(separator: newline) + newline
+
+        let separator: String
+        if expected.isEmpty {
+            separator = ""
+        } else if expected.hasSuffix(newline + newline) {
+            separator = ""
+        } else if endsWithBulletListItem(expected) {
+            separator = expected.hasSuffix(newline) ? "" : newline
+        } else {
+            separator = expected.hasSuffix(newline) ? newline : newline + newline
+        }
+
+        return expected + separator + formattedEntry
+    }
+
+    private static func startsWithMarkdownBlock(_ line: String) -> Bool {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
+            return true
+        }
+        let blockPrefixes = ["# ", "## ", "### ", "#### ", "##### ", "###### ", "> ", "- ", "* ", "+ "]
+        if blockPrefixes.contains(where: { trimmed.hasPrefix($0) }) || trimmed == ">" {
+            return true
+        }
+        return trimmed.range(of: #"^\d+[.)] "#, options: .regularExpression) != nil
+    }
+
+    private static func endsWithBulletListItem(_ content: String) -> Bool {
+        let normalized = content
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+        let lines = normalized.components(separatedBy: "\n")
+        var index = lines.count - 1
+        while index >= 0 && lines[index].trimmingCharacters(in: .whitespaces).isEmpty {
+            index -= 1
+        }
+        guard index >= 0 else { return false }
+
+        while index >= 0 {
+            let line = lines[index]
+            if line.hasPrefix("  ") || line.hasPrefix("\t") {
+                index -= 1
+                continue
+            }
+            if line.trimmingCharacters(in: .whitespaces).isEmpty {
+                index -= 1
+                continue
+            }
+            return line.hasPrefix("- ")
+        }
+        return false
     }
 }
 

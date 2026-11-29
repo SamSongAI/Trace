@@ -36,7 +36,7 @@ Any App  ──Hotkey──▶  Trace Floating Panel  ──⌘Enter──▶  D
 ```
 
 - **Global Hotkey** — Summon from any app or fullscreen space (default `⌘N`, customizable in Settings)
-- **Clean Timestamped Stream** — Appends each entry as `## yyyy-MM-dd HH:mm` while preserving existing file content and line endings verbatim
+- **Clean Timestamped Stream** — Appends each entry as ``- `HH:mm` ...`` without cluttering your Obsidian outline, while preserving existing file content and line endings verbatim
 - **Image Paste & Drop** — Paste screenshots, drag image files, or extract images from HTML clipboards; saves PNGs locally with inline thumbnail previews
 - **Pin Mode (`⌘P`)** — Keep the panel open after saving for rapid-fire capture
 - **Draft Protection** — Unsent text survives closing the panel or transient write errors

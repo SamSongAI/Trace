@@ -23,18 +23,22 @@ final class DailyNoteWriterTests: XCTestCase {
 
     func testDefaultPathAndTimestampedAppendFormat() throws {
         let writer = DailyNoteWriter(settings: settings)
-        let date = makeDate(year: 2026, month: 11, day: 29, hour: 14, minute: 30)
+        let firstDate = makeDate(year: 2026, month: 11, day: 29, hour: 14, minute: 30)
+        let secondDate = makeDate(year: 2026, month: 11, day: 29, hour: 15, minute: 5)
 
-        try writer.saveCapture(text: "第一条想法 #随想", now: date)
-        let file = try writer.dailyNoteFileURL(for: date)
+        try writer.saveCapture(text: "第一条想法 #随想", now: firstDate)
+        let file = try writer.dailyNoteFileURL(for: firstDate)
 
         XCTAssertEqual(file.deletingLastPathComponent().standardizedFileURL,
                        root.appendingPathComponent("Daily", isDirectory: true).standardizedFileURL)
         XCTAssertEqual(file.lastPathComponent, "2026-11-29.md")
 
-        let content = try String(contentsOf: file, encoding: .utf8)
-        XCTAssertTrue(content.hasPrefix("## "))
-        XCTAssertTrue(content.contains("第一条想法 #随想"))
+        let firstContent = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertEqual(firstContent, "- `14:30` 第一条想法 #随想\n")
+
+        try writer.saveCapture(text: "第二条想法", now: secondDate)
+        let secondContent = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertEqual(secondContent, "- `14:30` 第一条想法 #随想\n- `15:05` 第二条想法\n")
     }
 
     func testCustomDailyFolderAndVaultRootPlacement() throws {
@@ -93,7 +97,37 @@ final class DailyNoteWriterTests: XCTestCase {
         let updated = try String(contentsOf: file, encoding: .utf8)
 
         XCTAssertTrue(updated.hasPrefix(previous))
-        XCTAssertTrue(updated.contains("第一行\r\n第二行\r\n"))
+        XCTAssertEqual(updated, previous + "\r\n- `10:00` 第一行\r\n  第二行\r\n")
+    }
+
+    func testMultilineAndBlockInputsIndentCleanlyUnderTimestampBullet() throws {
+        let writer = DailyNoteWriter(settings: settings)
+        let firstDate = makeDate(year: 2026, month: 11, day: 29, hour: 19, minute: 17)
+        let secondDate = makeDate(year: 2026, month: 11, day: 29, hour: 19, minute: 20)
+        let thirdDate = makeDate(year: 2026, month: 11, day: 29, hour: 19, minute: 25)
+        let fourthDate = makeDate(year: 2026, month: 11, day: 29, hour: 19, minute: 30)
+
+        try writer.saveCapture(text: "第一段\n\n第二段", now: firstDate)
+        try writer.saveCapture(text: "```swift\nlet x = 1\n```", now: secondDate)
+        try writer.saveCapture(text: "- 子项一\n- 子项二", now: thirdDate)
+        try writer.saveCapture(text: "收尾想法", now: fourthDate)
+
+        let content = try String(contentsOf: writer.dailyNoteFileURL(for: firstDate), encoding: .utf8)
+        let expected = [
+            "- `19:17` 第一段",
+            "",
+            "  第二段",
+            "- `19:20`",
+            "  ```swift",
+            "  let x = 1",
+            "  ```",
+            "- `19:25`",
+            "  - 子项一",
+            "  - 子项二",
+            "- `19:30` 收尾想法",
+            ""
+        ].joined(separator: "\n")
+        XCTAssertEqual(content, expected)
     }
 
     func testUnsafeFoldersMissingRootAndEscapingSymlinkAreRejected() throws {
