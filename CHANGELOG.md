@@ -4,6 +4,18 @@ This file tracks shipped changes for public Trace releases.
 
 本文件记录 Trace 对外发布版本的主要更新，不逐条罗列所有 commit，只保留用户真正会感知到的变化。
 
+## [1.1.0] - 2026-11-29
+
+### Added
+
+- Built-in zero-dependency local timeline viewer (`Trace Mempool`, `⌘O` / menu bar) powered by Apple's `Network.framework`, strictly read-only on `127.0.0.1` with 3D day blocks, keyword search, and Obsidian deep links.
+- Redesigned 3-tab Settings window (`存储`, `分区`, `外观与快捷键`) featuring live Markdown format preview, section bar preview, and theme cards across `Light`, `Dark`, `Paper`, and `Dune`.
+
+### Changed
+
+- Updated Daily Note formatting to Flomo-inspired full date-time pills (`` `yyyy-MM-dd HH:mm` ``) separated by `---`, inserted **newest-first** at the top of each section.
+- Streamlined the capture workflow to focus solely on fast daily note capture, removing redundant legacy storage modes and dead assets.
+
 ## [1.0.3] - 2026-04-14
 
 Release: [Trace v1.0.3](https://github.com/SamSongAI/Trace/releases/tag/v1.0.3)
