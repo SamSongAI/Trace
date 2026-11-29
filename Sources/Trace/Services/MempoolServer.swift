@@ -226,14 +226,39 @@ final class MempoolServer {
     }
 
     private func routeRequest(headerData: Data, on connection: NWConnection) {
-        guard let headerString = String(data: headerData, encoding: .utf8),
-              let requestLine = headerString.components(separatedBy: "\r\n").first else {
+        guard let headerString = String(data: headerData, encoding: .utf8) else {
             sendResponse(
                 on: connection,
                 status: "400 Bad Request",
                 contentType: "text/plain; charset=utf-8",
                 cacheControl: "no-store",
                 body: Data("Malformed request".utf8),
+                headOnly: false
+            )
+            return
+        }
+
+        let headerLines = headerString.components(separatedBy: "\r\n")
+        guard let requestLine = headerLines.first else {
+            sendResponse(
+                on: connection,
+                status: "400 Bad Request",
+                contentType: "text/plain; charset=utf-8",
+                cacheControl: "no-store",
+                body: Data("Malformed request".utf8),
+                headOnly: false
+            )
+            return
+        }
+
+        if let hostHeaderValue = Self.headerValue(named: "host", in: Array(headerLines.dropFirst())),
+           !Self.isAllowedLoopbackHost(hostHeaderValue) {
+            sendResponse(
+                on: connection,
+                status: "403 Forbidden",
+                contentType: "text/plain; charset=utf-8",
+                cacheControl: "no-store",
+                body: Data("Forbidden host".utf8),
                 headOnly: false
             )
             return
@@ -401,6 +426,11 @@ final class MempoolServer {
             return
         }
 
+        guard Self.allowedAssetExtensions.contains(candidate.pathExtension.lowercased()) else {
+            sendResponse(on: connection, status: "403 Forbidden", contentType: "text/plain; charset=utf-8", cacheControl: "no-store", body: Data("Forbidden asset type".utf8), headOnly: headOnly)
+            return
+        }
+
         var isDir: ObjCBool = false
         guard fileManager.fileExists(atPath: candidate.path, isDirectory: &isDir), !isDir.boolValue,
               let data = try? Data(contentsOf: candidate) else {
@@ -413,6 +443,7 @@ final class MempoolServer {
             status: "200 OK",
             contentType: mimeType(forExtension: candidate.pathExtension),
             cacheControl: "private, max-age=300",
+            extraHeaders: ["Content-Security-Policy: sandbox"],
             body: data,
             headOnly: headOnly
         )
@@ -450,18 +481,22 @@ final class MempoolServer {
         status: String,
         contentType: String,
         cacheControl: String,
+        extraHeaders: [String] = [],
         body: Data,
         headOnly: Bool
     ) {
-        let header = [
+        var headerLines = [
             "HTTP/1.1 \(status)",
             "Content-Type: \(contentType)",
             "Content-Length: \(body.count)",
             "Cache-Control: \(cacheControl)",
-            "Connection: close",
-            "",
-            ""
-        ].joined(separator: "\r\n")
+            "X-Content-Type-Options: nosniff",
+            "Connection: close"
+        ]
+        headerLines.append(contentsOf: extraHeaders)
+        headerLines.append("")
+        headerLines.append("")
+        let header = headerLines.joined(separator: "\r\n")
 
         var payload = Data(header.utf8)
         if !headOnly {
@@ -505,18 +540,24 @@ final class MempoolServer {
     }
 
     private func resolvedVaultURL() -> URL? {
-        guard settings.hasValidVaultPath else { return nil }
-        let trimmed = settings.vaultPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = settings.storagePathSnapshot().vaultPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        var isDir: ObjCBool = false
+        guard fileManager.fileExists(atPath: trimmed, isDirectory: &isDir),
+              isDir.boolValue,
+              fileManager.isWritableFile(atPath: trimmed) else {
+            return nil
+        }
         return URL(fileURLWithPath: trimmed, isDirectory: true).standardizedFileURL.resolvingSymlinksInPath()
     }
 
     private func currentDailyFolderURL() -> URL? {
+        let dailyFolder = settings.storagePathSnapshot().dailyFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let vaultRoot = resolvedVaultURL(),
-              DailyNoteWriter.isSafeRelativeFolderPath(settings.dailyFolderName) else {
+              DailyNoteWriter.isSafeRelativeFolderPath(dailyFolder) else {
             return nil
         }
 
-        let dailyFolder = settings.dailyFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
         let target = dailyFolder.isEmpty
             ? vaultRoot
             : vaultRoot.appendingPathComponent(dailyFolder, isDirectory: true).standardizedFileURL.resolvingSymlinksInPath()
@@ -554,6 +595,47 @@ final class MempoolServer {
         return nil
     }
 
+    private static let allowedAssetExtensions: Set<String> = [
+        "png", "jpg", "jpeg", "gif", "webp", "svg", "heic", "bmp", "ico", "pdf"
+    ]
+
+    static func isAllowedLoopbackHost(_ rawHost: String) -> Bool {
+        let lower = rawHost.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !lower.isEmpty else { return false }
+
+        let hostOnly: String
+        if lower.hasPrefix("[") {
+            guard let closeBracket = lower.firstIndex(of: "]") else { return false }
+            hostOnly = String(lower[...closeBracket])
+            let remainder = lower[lower.index(after: closeBracket)...]
+            if !remainder.isEmpty {
+                guard remainder.hasPrefix(":") else { return false }
+                let portPart = remainder.dropFirst()
+                guard !portPart.isEmpty, portPart.allSatisfy(\.isNumber) else { return false }
+            }
+        } else if let colon = lower.firstIndex(of: ":") {
+            hostOnly = String(lower[..<colon])
+            let portPart = lower[lower.index(after: colon)...]
+            guard !portPart.isEmpty, portPart.allSatisfy(\.isNumber) else { return false }
+        } else {
+            hostOnly = lower
+        }
+
+        return hostOnly == "127.0.0.1" || hostOnly == "localhost" || hostOnly == "[::1]"
+    }
+
+    private static func headerValue(named targetName: String, in lines: [String]) -> String? {
+        let lowerTarget = targetName.lowercased()
+        for line in lines {
+            guard let colon = line.firstIndex(of: ":") else { continue }
+            let name = line[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
+            if name == lowerTarget {
+                return line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            }
+        }
+        return nil
+    }
+
     private func mimeType(forExtension ext: String) -> String {
         switch ext.lowercased() {
         case "png": return "image/png"
@@ -561,6 +643,9 @@ final class MempoolServer {
         case "gif": return "image/gif"
         case "webp": return "image/webp"
         case "svg": return "image/svg+xml"
+        case "heic": return "image/heic"
+        case "bmp": return "image/bmp"
+        case "ico": return "image/x-icon"
         case "pdf": return "application/pdf"
         default: return "application/octet-stream"
         }

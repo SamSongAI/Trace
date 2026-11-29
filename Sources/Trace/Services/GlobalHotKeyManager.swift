@@ -6,7 +6,7 @@ final class GlobalHotKeyManager {
     private var hotKeyRef: EventHotKeyRef?
     private var action: (() -> Void)?
 
-    private var hotKeyID = EventHotKeyID(signature: OSType(0x464E4F54), id: 1)
+    private var hotKeyID = EventHotKeyID(signature: OSType(0x54524345), id: 1) // "TRCE"
 
     func register(keyCode: UInt32, modifiers: UInt32, action: @escaping () -> Void) -> Bool {
         unregister()

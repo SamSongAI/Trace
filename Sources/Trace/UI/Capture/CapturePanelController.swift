@@ -48,6 +48,12 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         bindDayChange()
     }
 
+    deinit {
+        if let localKeyMonitor {
+            NSEvent.removeMonitor(localKeyMonitor)
+        }
+    }
+
     func toggle() {
         if panel?.isVisible == true {
             hide()
@@ -186,7 +192,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 return nil
             }
 
-            if event.keyCode == UInt16(kVK_Return), flags == .command {
+            if (event.keyCode == UInt16(kVK_Return) || event.keyCode == UInt16(kVK_ANSI_KeypadEnter)), flags == .command {
                 saveCurrentNote()
                 return nil
             }

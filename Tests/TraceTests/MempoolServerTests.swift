@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import XCTest
 @testable import Trace
 
@@ -26,9 +27,16 @@ final class MempoolServerTests: XCTestCase {
         defaults.set(vaultDir.path, forKey: SettingKeys.vaultPath)
         settings = AppSettings(defaults: defaults)
 
-        let repoMempoolDir = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+        let sourcePackageMempoolDir = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
             .appendingPathComponent("Sources/Trace/Resources/Mempool", isDirectory: true)
-        let resDir: URL? = FileManager.default.fileExists(atPath: repoMempoolDir.path) ? repoMempoolDir : nil
+        let cwdMempoolDir = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+            .appendingPathComponent("Sources/Trace/Resources/Mempool", isDirectory: true)
+        let resDir: URL? = [sourcePackageMempoolDir, cwdMempoolDir].first {
+            FileManager.default.fileExists(atPath: $0.appendingPathComponent("index.html").path)
+        }
         server = MempoolServer(settings: settings, preferredPort: .any, resourcesDirectory: resDir)
     }
 
@@ -78,6 +86,16 @@ final class MempoolServerTests: XCTestCase {
         let (assetData, assetResp) = try fetch(assetComps.url!)
         XCTAssertEqual(assetResp.statusCode, 200)
         XCTAssertEqual(assetData, Data([0x89, 0x50, 0x4E, 0x47]))
+        XCTAssertEqual(assetResp.value(forHTTPHeaderField: "X-Content-Type-Options"), "nosniff")
+        XCTAssertEqual(assetResp.value(forHTTPHeaderField: "Content-Security-Policy"), "sandbox")
+
+        var disallowedAssetComps = URLComponents(url: hostRoot.appendingPathComponent("api/asset"), resolvingAgainstBaseURL: false)!
+        disallowedAssetComps.queryItems = [
+            URLQueryItem(name: "note", value: "2026-11-29.md"),
+            URLQueryItem(name: "src", value: "2026-11-29.md")
+        ]
+        let (_, disallowedAssetResp) = try fetch(disallowedAssetComps.url!)
+        XCTAssertEqual(disallowedAssetResp.statusCode, 403)
 
         var traversalComps = URLComponents(url: hostRoot.appendingPathComponent("api/asset"), resolvingAgainstBaseURL: false)!
         traversalComps.queryItems = [
@@ -94,6 +112,77 @@ final class MempoolServerTests: XCTestCase {
 
         let (_, postResp) = try fetch(hostRoot.appendingPathComponent("api/mempool"), method: "POST")
         XCTAssertEqual(postResp.statusCode, 405)
+
+        let portValue = UInt16(try XCTUnwrap(hostRoot.port))
+        let foreignHostResponse = try sendRawHTTP(
+            port: portValue,
+            rawRequest: "GET /api/mempool HTTP/1.1\r\nHost: evil.example\r\nConnection: close\r\n\r\n"
+        )
+        XCTAssertTrue(foreignHostResponse.hasPrefix("HTTP/1.1 403 Forbidden"))
+
+        XCTAssertTrue(MempoolServer.isAllowedLoopbackHost("127.0.0.1:3737"))
+        XCTAssertTrue(MempoolServer.isAllowedLoopbackHost("localhost"))
+        XCTAssertTrue(MempoolServer.isAllowedLoopbackHost("[::1]:3737"))
+        XCTAssertFalse(MempoolServer.isAllowedLoopbackHost("127.0.0.1.evil.com"))
+        XCTAssertFalse(MempoolServer.isAllowedLoopbackHost("evil.example:3737"))
+    }
+
+    private func sendRawHTTP(port: UInt16, rawRequest: String) throws -> String {
+        let done = expectation(description: "Raw TCP HTTP exchange")
+        let queue = DispatchQueue(label: "TraceTests.MempoolServer.RawHTTP")
+        let connection = NWConnection(
+            host: .ipv4(.loopback),
+            port: NWEndpoint.Port(rawValue: port)!,
+            using: .tcp
+        )
+        var received = Data()
+        var connectionError: Error?
+
+        func finish() {
+            connection.cancel()
+            done.fulfill()
+        }
+
+        func receiveChunk() {
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 8_192) { data, _, isComplete, error in
+                if let data, !data.isEmpty {
+                    received.append(data)
+                }
+                if let error {
+                    connectionError = error
+                    finish()
+                    return
+                }
+                if isComplete {
+                    finish()
+                    return
+                }
+                receiveChunk()
+            }
+        }
+
+        connection.stateUpdateHandler = { state in
+            switch state {
+            case .ready:
+                connection.send(content: Data(rawRequest.utf8), completion: .contentProcessed { sendErr in
+                    if let sendErr {
+                        connectionError = sendErr
+                        finish()
+                    } else {
+                        receiveChunk()
+                    }
+                })
+            case .failed(let error):
+                connectionError = error
+                finish()
+            default:
+                break
+            }
+        }
+        connection.start(queue: queue)
+        wait(for: [done], timeout: 3)
+        if let connectionError, received.isEmpty { throw connectionError }
+        return String(data: received, encoding: .utf8) ?? ""
     }
 
     private func fetch(_ url: URL, method: String = "GET") throws -> (Data, HTTPURLResponse) {

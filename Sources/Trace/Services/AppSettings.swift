@@ -78,16 +78,25 @@ final class AppSettings: ObservableObject {
 
     private let defaults: UserDefaults
     private let fileManager: FileManager
+    private let storagePathLock = NSLock()
+    private var _lockedVaultPath: String
+    private var _lockedDailyFolderName: String
     private var isSyncingLaunchAtLogin = false
 
     @Published var vaultPath: String {
         didSet {
+            storagePathLock.lock()
+            _lockedVaultPath = vaultPath
+            storagePathLock.unlock()
             defaults.set(vaultPath, forKey: SettingKeys.vaultPath)
         }
     }
 
     @Published var dailyFolderName: String {
         didSet {
+            storagePathLock.lock()
+            _lockedDailyFolderName = dailyFolderName
+            storagePathLock.unlock()
             defaults.set(dailyFolderName, forKey: SettingKeys.dailyFolderName)
         }
     }
@@ -158,6 +167,7 @@ final class AppSettings: ObservableObject {
         }
         set {
             let clamped = min(max(newValue, 0), max(0, sectionTitles.count - 1))
+            objectWillChange.send()
             defaults.set(clamped, forKey: SettingKeys.lastUsedSectionIndex)
         }
     }
@@ -184,8 +194,13 @@ final class AppSettings: ObservableObject {
         self.defaults = defaults
         self.fileManager = fileManager
 
-        vaultPath = defaults.string(forKey: SettingKeys.vaultPath) ?? ""
-        dailyFolderName = defaults.object(forKey: SettingKeys.dailyFolderName) as? String ?? "Daily"
+        let initialVaultPath = defaults.string(forKey: SettingKeys.vaultPath) ?? ""
+        let initialDailyFolderName = defaults.object(forKey: SettingKeys.dailyFolderName) as? String ?? "Daily"
+        _lockedVaultPath = initialVaultPath
+        _lockedDailyFolderName = initialDailyFolderName
+
+        vaultPath = initialVaultPath
+        dailyFolderName = initialDailyFolderName
         dailyFileDateFormat = DailyFileDateFormat.resolved(fromStored: defaults.string(forKey: SettingKeys.dailyFileDateFormat))
         imageAssetsFolderName = defaults.string(forKey: SettingKeys.imageAssetsFolderName) ?? "assets"
         // Use object(forKey:) because kVK_ANSI_A is 0.
@@ -249,6 +264,13 @@ final class AppSettings: ObservableObject {
 
     var hasValidVaultPath: Bool {
         vaultPathValidationIssue == nil
+    }
+
+    /// Thread-safe read of storage path settings for background services such as MempoolServer.
+    func storagePathSnapshot() -> (vaultPath: String, dailyFolderName: String) {
+        storagePathLock.lock()
+        defer { storagePathLock.unlock() }
+        return (_lockedVaultPath, _lockedDailyFolderName)
     }
 
     var appTheme: TraceTheme {
