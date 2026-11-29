@@ -261,7 +261,7 @@ final class DailyNoteWriter {
     private static func formatEntryLines(_ trimmed: String, now: Date, newline: String) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "HH:mm"
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
         let timestampLine = "`\(formatter.string(from: now))`"
 
         let normalizedBody = trimmed
@@ -269,11 +269,7 @@ final class DailyNoteWriter {
             .replacingOccurrences(of: "\r", with: "\n")
         let body = normalizedBody.replacingOccurrences(of: "\n", with: newline)
 
-        let firstLine = normalizedBody.components(separatedBy: "\n").first?.trimmingCharacters(in: .whitespaces) ?? ""
-        if firstLine.hasPrefix("---") || firstLine.hasPrefix("===") {
-            return timestampLine + newline + newline + body
-        }
-        return timestampLine + newline + body
+        return timestampLine + newline + newline + body
     }
 }
 
