@@ -111,7 +111,7 @@ struct CaptureView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 6) {
+        HStack(alignment: .center, spacing: 6) {
             Text(BrandAssets.displayName)
                 .font(.custom("Lora", size: 13))
                 .fontWeight(.bold)
@@ -121,10 +121,12 @@ struct CaptureView: View {
             Spacer()
 
             Button(action: onOpenMempool) {
-                Image(systemName: "square.stack.3d.up")
+                Image(systemName: "cube")
                     .font(.system(size: 11, weight: .medium))
+                    .imageScale(.medium)
                     .foregroundStyle(theme.iconMuted)
-                    .frame(width: 24, height: 24)
+                    .frame(width: 24, height: 24, alignment: .center)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("打开时间链（⌘O）")
@@ -135,8 +137,10 @@ struct CaptureView: View {
             } label: {
                 Image(systemName: viewModel.pinned ? "pin.fill" : "pin")
                     .font(.system(size: 11, weight: .medium))
+                    .imageScale(.medium)
                     .foregroundStyle(viewModel.pinned ? theme.accent : theme.iconMuted)
-                    .frame(width: 24, height: 24)
+                    .frame(width: 24, height: 24, alignment: .center)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(L10n.pinPanelHelp)
@@ -146,8 +150,10 @@ struct CaptureView: View {
             Button(action: onOpenSettings) {
                 Image(systemName: "gearshape")
                     .font(.system(size: 11, weight: .medium))
+                    .imageScale(.medium)
                     .foregroundStyle(theme.iconMuted)
-                    .frame(width: 24, height: 24)
+                    .frame(width: 24, height: 24, alignment: .center)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("设置（⌘,）")
@@ -156,8 +162,10 @@ struct CaptureView: View {
             Button(action: onClose) {
                 Image(systemName: "xmark")
                     .font(.system(size: 11, weight: .medium))
+                    .imageScale(.medium)
                     .foregroundStyle(theme.iconMuted)
-                    .frame(width: 24, height: 24)
+                    .frame(width: 24, height: 24, alignment: .center)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("收起，保留草稿（Esc）")
