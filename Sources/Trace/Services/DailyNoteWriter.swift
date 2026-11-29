@@ -108,16 +108,7 @@ final class DailyNoteWriter {
             guard !hasUnclosedCodeFence(in: expected) else {
                 throw DailyNoteWriterError.unclosedCodeFence
             }
-            let separator: String
-            if expected.isEmpty {
-                separator = ""
-            } else if expected.hasSuffix(newline + newline) {
-                separator = ""
-            } else if endsWithBulletListItem(expected) {
-                separator = expected.hasSuffix(newline) ? "" : newline
-            } else {
-                separator = expected.hasSuffix(newline) ? newline : newline + newline
-            }
+            let separator = flatSeparator(for: expected, newline: newline)
             return expected + separator + formattedBody + newline
         }
 
@@ -148,14 +139,7 @@ final class DailyNoteWriter {
             guard fence == nil else {
                 throw DailyNoteWriterError.unclosedCodeFence
             }
-            let separator: String
-            if expected.isEmpty || expected.hasSuffix(newline + newline) {
-                separator = ""
-            } else if expected.hasSuffix(newline) {
-                separator = newline
-            } else {
-                separator = newline + newline
-            }
+            let separator = blankLinePrefix(for: expected, newline: newline)
             return expected + separator + targetHeader + newline + newline + formattedBody + newline
         }
 
@@ -189,8 +173,10 @@ final class DailyNoteWriter {
 
         var updated = expected
         if let lastContentIndex {
-            let sectionLines = lines[(headerLineIndex + 1)...lastContentIndex].map(\.text)
-            let lead = endsWithBulletListItem(lines: sectionLines) ? newline : (newline + newline)
+            let endsWithDivider = lines[lastContentIndex].text.trimmingCharacters(in: .whitespaces) == "---"
+            let lead = endsWithDivider
+                ? (newline + newline)
+                : (newline + newline + "---" + newline + newline)
             let insertionPoint = lines[lastContentIndex].contentEnd
             let trailing = insertionPoint == expected.endIndex ? newline : ""
             updated.insert(contentsOf: lead + formattedBody + trailing, at: insertionPoint)
@@ -236,6 +222,27 @@ final class DailyNoteWriter {
         ch == "\n" || ch == "\r" || ch == "\r\n"
     }
 
+    private static func blankLinePrefix(for content: String, newline: String) -> String {
+        if content.isEmpty || content.hasSuffix(newline + newline) {
+            return ""
+        }
+        return content.hasSuffix(newline) ? newline : newline + newline
+    }
+
+    private static func flatSeparator(for expected: String, newline: String) -> String {
+        if expected.isEmpty {
+            return ""
+        }
+        let spans = scanLineSpans(in: expected)
+        let lastNonEmpty = spans.last { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }?.text
+            .trimmingCharacters(in: .whitespaces)
+        let lead = blankLinePrefix(for: expected, newline: newline)
+        if lastNonEmpty == "---" {
+            return lead
+        }
+        return lead + "---" + newline + newline
+    }
+
     private static func hasUnclosedCodeFence(in expected: String) -> Bool {
         var fence: (Character, Int)?
         for line in expected.components(separatedBy: .newlines) {
@@ -255,69 +262,18 @@ final class DailyNoteWriter {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "HH:mm"
-        let timestampHeader = "- `\(formatter.string(from: now))`"
+        let timestampLine = "`\(formatter.string(from: now))`"
 
         let normalizedBody = trimmed
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
-        let lines = normalizedBody.components(separatedBy: "\n")
+        let body = normalizedBody.replacingOccurrences(of: "\n", with: newline)
 
-        var formattedLines: [String] = []
-        if let firstLine = lines.first {
-            if startsWithMarkdownBlock(firstLine) {
-                formattedLines.append(timestampHeader)
-                for line in lines {
-                    formattedLines.append(line.isEmpty ? "" : "  " + line)
-                }
-            } else {
-                formattedLines.append("\(timestampHeader) \(firstLine)")
-                for line in lines.dropFirst() {
-                    formattedLines.append(line.isEmpty ? "" : "  " + line)
-                }
-            }
+        let firstLine = normalizedBody.components(separatedBy: "\n").first?.trimmingCharacters(in: .whitespaces) ?? ""
+        if firstLine.hasPrefix("---") || firstLine.hasPrefix("===") {
+            return timestampLine + newline + newline + body
         }
-        return formattedLines.joined(separator: newline)
-    }
-
-    private static func startsWithMarkdownBlock(_ line: String) -> Bool {
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
-        if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
-            return true
-        }
-        let blockPrefixes = ["# ", "## ", "### ", "#### ", "##### ", "###### ", "> ", "- ", "* ", "+ "]
-        if blockPrefixes.contains(where: { trimmed.hasPrefix($0) }) || trimmed == ">" {
-            return true
-        }
-        return trimmed.range(of: #"^\d+[.)] "#, options: .regularExpression) != nil
-    }
-
-    private static func endsWithBulletListItem(_ content: String) -> Bool {
-        let normalized = content
-            .replacingOccurrences(of: "\r\n", with: "\n")
-            .replacingOccurrences(of: "\r", with: "\n")
-        return endsWithBulletListItem(lines: normalized.components(separatedBy: "\n"))
-    }
-
-    private static func endsWithBulletListItem(lines: [String]) -> Bool {
-        var index = lines.count - 1
-        while index >= 0 && lines[index].trimmingCharacters(in: .whitespaces).isEmpty {
-            index -= 1
-        }
-        guard index >= 0 else { return false }
-
-        while index >= 0 {
-            let line = lines[index]
-            if line.hasPrefix("  ") || line.hasPrefix("\t") {
-                index -= 1
-                continue
-            }
-            if line.trimmingCharacters(in: .whitespaces).isEmpty {
-                index -= 1
-                continue
-            }
-            return line.hasPrefix("- ")
-        }
-        return false
+        return timestampLine + newline + body
     }
 }
 

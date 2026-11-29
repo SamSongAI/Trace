@@ -37,7 +37,7 @@ Any App  ──Hotkey──▶  Trace Floating Panel  ──⌘Enter──▶  D
 
 - **Global Hotkey** — Summon from any app or fullscreen space (default `⌘N`, customizable in Settings)
 - **Quick Sections (`⌘1`–`⌘9`)** — Configure up to 9 daily sections (`Note`, `Link`, `Task`, etc.) at the bottom of the capture bar and switch with `⌘` + number
-- **Clean Timestamped Stream** — Appends each entry chronologically as ``- `HH:mm` ...`` under `## <Section>` while preserving existing file content and line endings verbatim
+- **Clean Timestamped Stream** — Appends each entry chronologically under `## <Section>` with a standalone `` `HH:mm` `` pill line, aligned body paragraphs below, and `---` dividers between entries
 - **Keyboard-First (`⌘↵`)** — No distracting Save button; press `⌘↵` to append with centered capsule confirmation
 - **Image Paste & Drop** — Paste screenshots, drag image files, or extract images from HTML clipboards; saves PNGs locally with inline thumbnail previews
 - **Pin Mode (`⌘P`)** — Keep the panel open after saving for rapid-fire capture
