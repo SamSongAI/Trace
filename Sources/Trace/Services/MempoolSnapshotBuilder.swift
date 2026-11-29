@@ -33,23 +33,11 @@ struct MempoolBlock: Codable, Equatable {
     var daysAgo: Int?
 }
 
-struct MempoolStats: Codable, Equatable {
-    let totalBlocks: Int
-    let totalTxs: Int
-    let totalChars: Int
-    let avgCharsPerBlock: Int
-    let currentStreakDays: Int
-    let activeDaysThisMonth: Int
-    let daysInThisMonth: Int
-    let sectionTotals: [MempoolSectionStat]
-}
-
 struct MempoolSnapshot: Codable, Equatable {
     let sourceDir: String
     let generatedAt: String
     let mempool: MempoolBlock
     let blocks: [MempoolBlock]
-    let stats: MempoolStats
 }
 
 /// Strictly read-only parser that projects Obsidian/Trace Daily Markdown files into a Mempool snapshot.
@@ -148,52 +136,11 @@ enum MempoolSnapshotBuilder {
             blocks.append(blk)
         }
 
-        let allNonEmptyDates = byDate
-            .filter { $0.value.txCount > 0 }
-            .keys
-            .sorted(by: >)
-        let totalTxs = todayBlock.txCount + blocks.reduce(0) { $0 + $1.txCount }
-        let totalChars = todayBlock.charCount + blocks.reduce(0) { $0 + $1.charCount }
-
-        var sectionTotalsMap: [String: MempoolSectionStat] = [:]
-        for blk in [todayBlock] + blocks {
-            for sec in blk.sections {
-                var item = sectionTotalsMap[sec.section] ?? MempoolSectionStat(section: sec.section, count: 0, chars: 0)
-                item.count += sec.count
-                item.chars += sec.chars
-                sectionTotalsMap[sec.section] = item
-            }
-        }
-        let sectionTotals = sectionTotalsMap.values.sorted {
-            if $0.count != $1.count { return $0.count > $1.count }
-            if $0.chars != $1.chars { return $0.chars > $1.chars }
-            return $0.section < $1.section
-        }
-
-        let todayComps = cal.dateComponents([.year, .month], from: todayStart)
-        let daysInMonth = cal.range(of: .day, in: .month, for: todayStart)?.count ?? 30
-        let activeDaysThisMonth = byDate.filter { day, blk in
-            let c = cal.dateComponents([.year, .month], from: day)
-            return c.year == todayComps.year && c.month == todayComps.month && blk.txCount > 0
-        }.count
-
-        let stats = MempoolStats(
-            totalBlocks: blocks.count,
-            totalTxs: totalTxs,
-            totalChars: totalChars,
-            avgCharsPerBlock: blocks.isEmpty ? 0 : Int((Double(blocks.reduce(0) { $0 + $1.charCount }) / Double(blocks.count)).rounded()),
-            currentStreakDays: computeStreak(sortedDatesDesc: allNonEmptyDates, today: todayStart, calendar: cal),
-            activeDaysThisMonth: activeDaysThisMonth,
-            daysInThisMonth: daysInMonth,
-            sectionTotals: sectionTotals
-        )
-
         return MempoolSnapshot(
             sourceDir: root.path,
             generatedAt: generatedAtString(for: today),
             mempool: todayBlock,
-            blocks: blocks,
-            stats: stats
+            blocks: blocks
         )
     }
 
@@ -638,20 +585,6 @@ enum MempoolSnapshotBuilder {
             height: nil,
             daysAgo: nil
         )
-    }
-
-    private static func computeStreak(sortedDatesDesc: [Date], today: Date, calendar: Calendar) -> Int {
-        guard !sortedDatesDesc.isEmpty else { return 0 }
-        let dateSet = Set(sortedDatesDesc)
-        guard let yesterday = calendar.date(byAdding: .day, value: -1, to: today) else { return 0 }
-        var cursor = dateSet.contains(today) ? today : yesterday
-        var streak = 0
-        while dateSet.contains(cursor) {
-            streak += 1
-            guard let prev = calendar.date(byAdding: .day, value: -1, to: cursor) else { break }
-            cursor = prev
-        }
-        return streak
     }
 
     private static func extractImages(from text: String) -> [String] {

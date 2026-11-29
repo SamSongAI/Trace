@@ -76,7 +76,7 @@ final class MempoolSnapshotBuilderTests: XCTestCase {
         XCTAssertEqual(snap.mempool.txs[3].images, ["assets/2026-11-29/shot.png"])
     }
 
-    func testParsesLegacyH2AndTrailingTimestampsAndComputesStreak() throws {
+    func testParsesLegacyH2AndTrailingTimestamps() throws {
         try "## 2026-11-27 10:00\n\n第1天\n".write(
             to: root.appendingPathComponent("2026-11-27.md"), atomically: true, encoding: .utf8
         )
@@ -93,8 +93,8 @@ final class MempoolSnapshotBuilderTests: XCTestCase {
         XCTAssertEqual(snap.blocks[0].txCount, 2)
         XCTAssertEqual(snap.blocks[0].txs[1].text, "引用消息")
         XCTAssertEqual(snap.blocks[1].height, 1)
-        XCTAssertEqual(snap.stats.currentStreakDays, 3)
-        XCTAssertEqual(snap.stats.totalTxs, 4)
+        XCTAssertEqual(snap.mempool.txCount, 1)
+        XCTAssertEqual(snap.mempool.txs[0].text, "今天")
     }
 
     private func makeDay(year: Int, month: Int, day: Int) -> Date {

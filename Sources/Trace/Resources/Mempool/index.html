@@ -231,8 +231,7 @@
       gap: 20px;
     }
 
-    .main > *,
-    .rhythm-grid > * {
+    .main > * {
       min-width: 0;
       max-width: 100%;
     }
@@ -518,12 +517,6 @@
       font-variant-numeric: tabular-nums;
     }
 
-    .filter-reset-btn {
-      font-size: var(--text-sm);
-      color: var(--db-terracotta-text);
-      padding: 3px 10px;
-    }
-
     .obsidian-cta {
       text-decoration: none;
       font-size: var(--text-sm);
@@ -631,144 +624,6 @@
       cursor: zoom-in;
     }
 
-    /* Stage 3: Two-Column Rhythm & Section Band (below reading sheet) */
-    .rhythm-grid {
-      display: grid;
-      grid-template-columns: 1.05fr 1fr;
-      gap: 18px;
-      align-items: stretch;
-    }
-
-    .band-card {
-      padding: 20px 22px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-
-    .band-head {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 12px;
-    }
-
-    .band-head h2 {
-      margin: 0;
-      font-family: var(--font-display);
-      font-size: var(--text-heading);
-      font-weight: 700;
-      letter-spacing: -0.01em;
-      color: var(--db-ink);
-    }
-
-    .band-meta {
-      font-size: var(--text-sm);
-      color: var(--db-warm-gray);
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-    }
-
-    .meter-segmented {
-      display: flex;
-      height: 10px;
-    }
-
-    .meter-slice {
-      height: 100%;
-      transition: width 220ms var(--ease-out);
-    }
-
-    .section-toggle-wrap {
-      display: flex;
-      flex-wrap: wrap;
-      width: 100%;
-      gap: 4px;
-    }
-
-    .section-toggle-wrap .db-toggle {
-      flex: 0 1 auto;
-      padding: 6px 12px;
-      font-size: var(--text-sm);
-      font-variant-numeric: tabular-nums;
-      color: var(--db-charcoal);
-    }
-
-    .section-toggle-wrap .db-toggle[aria-pressed="true"] {
-      background-color: var(--db-ink);
-      color: var(--ink-on-dark);
-      box-shadow: var(--db-shadow-1);
-    }
-
-    /* Compact 14-day DAUB Bar Chart */
-    .rhythm-chart {
-      height: 76px;
-      padding: 6px 0 0;
-      gap: 6px;
-    }
-
-    .rhythm-chart .db-chart__bar {
-      cursor: pointer;
-      min-height: 4px;
-      background: linear-gradient(180deg, var(--db-terracotta) 0%, var(--db-accent-dark) 100%);
-    }
-
-    .rhythm-chart .db-chart__bar.is-empty {
-      cursor: default;
-      opacity: 0.45;
-      background: var(--db-cream-dark);
-    }
-
-    .rhythm-chart .db-chart__bar.is-selected {
-      background: linear-gradient(180deg, var(--db-ink) 0%, #000000 100%);
-    }
-
-    .rhythm-chart-labels {
-      justify-content: space-between;
-      padding-top: 6px;
-    }
-
-    .rhythm-chart-labels span {
-      flex: 0 0 auto;
-      font-size: var(--text-sm);
-      color: var(--db-warm-gray);
-      font-variant-numeric: tabular-nums;
-    }
-
-    .rhythm-stats {
-      margin-top: auto;
-      padding-top: 12px;
-      border-top: 1px solid var(--db-sand);
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 0;
-    }
-
-    .stat-col {
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-      padding-right: 12px;
-    }
-
-    .stat-col + .stat-col {
-      padding-left: 14px;
-      border-left: 1px solid var(--db-sand);
-    }
-
-    .stat-col-num {
-      font-size: var(--text-heading);
-      font-weight: 700;
-      color: var(--db-ink);
-      font-variant-numeric: tabular-nums;
-      line-height: 1.25;
-    }
-
-    .stat-col-lbl {
-      font-size: var(--text-sm);
-      color: var(--db-warm-gray);
-    }
-
     /* Search Drawer */
     .search-drawer {
       padding: 18px 22px;
@@ -845,12 +700,6 @@
       color: var(--db-warm-gray);
     }
 
-    @media (max-width: 900px) {
-      .rhythm-grid {
-        grid-template-columns: 1fr;
-      }
-    }
-
     @media (max-width: 720px) {
       .topbar-inner {
         padding: 10px 14px;
@@ -886,10 +735,6 @@
         padding: 12px 14px;
       }
 
-      .band-card {
-        padding: 16px 16px;
-      }
-
       .inspector-sheet {
         padding: 18px 16px;
       }
@@ -904,18 +749,6 @@
         flex-direction: row;
         align-items: baseline;
         gap: 10px;
-      }
-
-      .rhythm-stats {
-        grid-template-columns: 1fr;
-        gap: 10px;
-      }
-
-      .stat-col + .stat-col {
-        padding-left: 0;
-        padding-top: 10px;
-        border-left: 0;
-        border-top: 1px solid var(--db-sand);
       }
     }
 
@@ -983,64 +816,14 @@
       <div id="blockSummaryWrap"></div>
       <div class="ledger-list" id="txFeed"></div>
     </article>
-
-    <section class="rhythm-grid" aria-label="分区分布与记录节律">
-      <div class="db-surface db-surface--raised band-card">
-        <div class="band-head">
-          <h2>分区分布</h2>
-          <span class="band-meta" id="sectionTotalMeta"></span>
-        </div>
-        <div class="db-meter meter-segmented" id="sectionSegBar" aria-hidden="true"></div>
-        <div class="db-toggle-group section-toggle-wrap" id="sectionToggles" role="group" aria-label="按分区筛选"></div>
-      </div>
-
-      <div class="db-surface db-surface--raised band-card">
-        <div class="band-head">
-          <h2>记录节律</h2>
-          <span class="band-meta" id="monthProgressText"></span>
-        </div>
-        <div class="db-meter" id="monthMeterWrap" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-          <div class="db-meter__bar" id="monthMeterBar"></div>
-        </div>
-        <div>
-          <div class="db-chart rhythm-chart" id="rhythmChart" role="img" aria-label="记录条数节律"></div>
-          <div class="db-chart__labels rhythm-chart-labels" id="rhythmChartLabels"></div>
-        </div>
-        <div class="rhythm-stats" id="statsRow"></div>
-      </div>
-    </section>
   </main>
 
   <script>
-    const ARCHIVAL_PALETTE = [
-      '#2F5D50',
-      '#191919',
-      '#7C5A3C',
-      '#465973',
-      '#6E4C5E',
-      '#5B6644',
-      '#68635D'
-    ];
-    const colorCache = new Map();
-
-    function sectionAccent(name) {
-      if (name === 'Note') return '#2F5D50';
-      if (!colorCache.has(name)) {
-        let hash = 0;
-        for (let i = 0; i < name.length; i++) {
-          hash = ((hash << 5) - hash + name.charCodeAt(i)) | 0;
-        }
-        colorCache.set(name, ARCHIVAL_PALETTE[Math.abs(hash) % ARCHIVAL_PALETTE.length]);
-      }
-      return colorCache.get(name);
-    }
-
     const state = {
       sources: [],
       activeDir: '',
       snapshot: null,
       selectedKey: 'mempool',
-      activeSectionFilter: null,
       searchQuery: ''
     };
 
@@ -1113,28 +896,21 @@
       mpBtn.addEventListener('click', () => {
         state.selectedKey = 'mempool';
         renderChain();
-        renderRhythm();
         renderInspector();
       });
       mempoolSide.appendChild(mpBtn);
 
       // Past Daily 3D Paper Cubes
-      const allBlocks = snap.blocks || [];
-      const filteredBlocks = state.activeSectionFilter
-        ? allBlocks.filter(b => b.sections.some(s => s.section === state.activeSectionFilter))
-        : allBlocks;
+      const blocks = snap.blocks || [];
 
-      if (filteredBlocks.length === 0) {
-        const msg = allBlocks.length === 0
-          ? '跨过零点后，今天的记录会归档到这里。'
-          : '该分区下暂无历史记录。';
-        chainScroll.appendChild(el('div', 'empty-note', msg));
+      if (blocks.length === 0) {
+        chainScroll.appendChild(el('div', 'empty-note', '跨过零点后，今天的记录会归档到这里。'));
         return;
       }
 
-      const maxTx = Math.max(...filteredBlocks.map(b => b.txCount), 1);
+      const maxTx = Math.max(...blocks.map(b => b.txCount), 1);
 
-      for (const blk of filteredBlocks) {
+      for (const blk of blocks) {
         const isSelected = state.selectedKey === blk.date;
         const btn = el('button', `block-slot${isSelected ? ' selected' : ''}`);
         btn.type = 'button';
@@ -1160,139 +936,9 @@
         btn.addEventListener('click', () => {
           state.selectedKey = blk.date;
           renderChain();
-          renderRhythm();
           renderInspector();
         });
         chainScroll.appendChild(btn);
-      }
-    }
-
-    function renderRhythm() {
-      const snap = state.snapshot;
-      if (!snap) return;
-      const st = snap.stats;
-
-      // Left Card: Section Distribution (top 7 sections)
-      document.getElementById('sectionTotalMeta').textContent = `共 ${st.totalTxs} 条`;
-      const segBar = document.getElementById('sectionSegBar');
-      const toggles = document.getElementById('sectionToggles');
-      segBar.replaceChildren();
-      toggles.replaceChildren();
-
-      const totals = st.sectionTotals || [];
-      const sumTx = totals.reduce((a, b) => a + b.count, 0) || 1;
-      for (const item of totals) {
-        const slice = el('div', 'meter-slice');
-        slice.style.width = `${(item.count / sumTx) * 100}%`;
-        slice.style.backgroundColor = sectionAccent(item.section);
-        slice.title = `${item.section} · ${item.count} 条`;
-        segBar.appendChild(slice);
-      }
-
-      const allToggle = el('button', 'db-toggle', `全部 ${st.totalTxs}`);
-      allToggle.type = 'button';
-      allToggle.setAttribute('aria-pressed', String(state.activeSectionFilter === null));
-      allToggle.addEventListener('click', () => {
-        state.activeSectionFilter = null;
-        renderAll();
-      });
-      toggles.appendChild(allToggle);
-
-      const topSections = totals.slice(0, 7);
-      if (state.activeSectionFilter && !topSections.some(s => s.section === state.activeSectionFilter)) {
-        const extra = totals.find(s => s.section === state.activeSectionFilter);
-        if (extra) topSections.push(extra);
-      }
-
-      for (const item of topSections) {
-        const active = state.activeSectionFilter === item.section;
-        const btn = el('button', 'db-toggle', `${item.section} ${item.count}`);
-        btn.type = 'button';
-        btn.setAttribute('aria-pressed', String(active));
-        btn.addEventListener('click', () => {
-          state.activeSectionFilter = active ? null : item.section;
-          renderAll();
-        });
-        toggles.appendChild(btn);
-      }
-
-      // Right Card: Rhythm + Monthly Meter + 14-slot DAUB Chart + 3 Stats
-      const pctMonth = Math.min(100, Math.round((st.activeDaysThisMonth / Math.max(1, st.daysInThisMonth)) * 100));
-      document.getElementById('monthProgressText').textContent = `本月 ${st.activeDaysThisMonth} / ${st.daysInThisMonth} 天`;
-      const meterWrap = document.getElementById('monthMeterWrap');
-      meterWrap.setAttribute('aria-valuenow', String(pctMonth));
-      document.getElementById('monthMeterBar').style.setProperty('--db-meter', `${pctMonth}%`);
-
-      const chart = document.getElementById('rhythmChart');
-      const chartLabels = document.getElementById('rhythmChartLabels');
-      chart.replaceChildren();
-      chartLabels.replaceChildren();
-
-      const blocksByDate = new Map((snap.blocks || []).map(b => [b.date, b]));
-      const todayParts = snap.mempool.date.split('-').map(Number);
-      const todayDate = new Date(todayParts[0], todayParts[1] - 1, todayParts[2]);
-      let daysWindow = [];
-      for (let offset = 13; offset >= 0; offset--) {
-        const d = new Date(todayDate);
-        d.setDate(todayDate.getDate() - offset);
-        const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        if (offset === 0) {
-          daysWindow.push({ key: 'mempool', date: iso, label: '今天', txCount: snap.mempool.txCount });
-        } else {
-          const matched = blocksByDate.get(iso);
-          daysWindow.push({ key: matched ? iso : null, date: iso, label: iso.slice(5), txCount: matched ? matched.txCount : 0 });
-        }
-      }
-
-      const recentSum = daysWindow.reduce((acc, d) => acc + d.txCount, 0);
-      if (recentSum === 0 && (snap.blocks || []).length > 0) {
-        const latestBlocks = (snap.blocks || []).slice(0, 14).reverse();
-        daysWindow = latestBlocks.map(b => ({
-          key: b.date,
-          date: b.date,
-          label: b.date.slice(5),
-          txCount: b.txCount
-        }));
-      }
-
-      const maxChartTx = Math.max(...daysWindow.map(d => d.txCount), 1);
-      for (const slot of daysWindow) {
-        const isEmpty = slot.txCount === 0;
-        const isSelected = slot.key && slot.key === state.selectedKey;
-        const bar = el('div', `db-chart__bar${isEmpty ? ' is-empty' : ''}${isSelected ? ' is-selected' : ''}`);
-        const heightPct = isEmpty ? 6 : Math.max(16, Math.round((slot.txCount / maxChartTx) * 100));
-        bar.style.height = `${heightPct}%`;
-        bar.title = `${slot.date} · ${slot.txCount} 条`;
-        if (slot.key) {
-          bar.addEventListener('click', () => {
-            state.selectedKey = slot.key;
-            renderChain();
-            renderRhythm();
-            renderInspector();
-          });
-        }
-        chart.appendChild(bar);
-      }
-
-      if (daysWindow.length > 0) {
-        const midIdx = Math.floor((daysWindow.length - 1) / 2);
-        chartLabels.appendChild(el('span', null, daysWindow[0].label));
-        chartLabels.appendChild(el('span', null, daysWindow[midIdx].label));
-        chartLabels.appendChild(el('span', null, daysWindow[daysWindow.length - 1].label));
-      }
-
-      const statsRow = document.getElementById('statsRow');
-      statsRow.replaceChildren();
-      const statItems = [
-        [`${st.currentStreakDays} 天`, '连续记录'],
-        [`${st.totalBlocks} 天`, '历史天数'],
-        [`${st.totalTxs} 条`, '累计记录']
-      ];
-      for (const [val, lbl] of statItems) {
-        const col = el('div', 'stat-col');
-        col.appendChild(el('div', 'stat-col-num', val));
-        col.appendChild(el('div', 'stat-col-lbl', lbl));
-        statsRow.appendChild(col);
       }
     }
 
@@ -1344,25 +990,13 @@
       const blk = getSelectedBlock();
       if (!blk) return;
 
-      const txs = state.activeSectionFilter
-        ? blk.txs.filter(tx => tx.section === state.activeSectionFilter)
-        : blk.txs;
+      const txs = blk.txs || [];
 
       const titleWrap = el('div', 'inspector-title-wrap');
       titleWrap.appendChild(el('h1', 'inspector-title', formatDisplayDateHeading(blk)));
 
       const metaRow = el('div', 'inspector-meta-row');
-      const countLabel = state.activeSectionFilter ? `${txs.length} / ${blk.txCount} 条` : `${blk.txCount} 条`;
-      metaRow.appendChild(el('div', 'inspector-meta', `${blk.weekday} · ${countLabel}`));
-      if (state.activeSectionFilter) {
-        const clearFilterBtn = el('button', 'db-btn db-btn--ghost db-btn--sm filter-reset-btn', `已筛选：${state.activeSectionFilter} · 清除`);
-        clearFilterBtn.type = 'button';
-        clearFilterBtn.addEventListener('click', () => {
-          state.activeSectionFilter = null;
-          renderAll();
-        });
-        metaRow.appendChild(clearFilterBtn);
-      }
+      metaRow.appendChild(el('div', 'inspector-meta', `${blk.weekday} · ${blk.txCount} 条`));
       titleWrap.appendChild(metaRow);
       head.appendChild(titleWrap);
 
@@ -1469,7 +1103,6 @@
     function renderAll() {
       renderChain();
       renderInspector();
-      renderRhythm();
       renderSearch();
     }
 
@@ -1518,9 +1151,7 @@
 
     function stepSelectedBlock(delta) {
       if (!state.snapshot) return;
-      const visibleBlocks = state.activeSectionFilter
-        ? (state.snapshot.blocks || []).filter(b => b.sections.some(s => s.section === state.activeSectionFilter))
-        : (state.snapshot.blocks || []);
+      const visibleBlocks = state.snapshot.blocks || [];
       const keys = ['mempool', ...visibleBlocks.map(b => b.date)];
       const idx = keys.indexOf(state.selectedKey);
       const current = idx === -1 ? 0 : idx;
@@ -1529,7 +1160,6 @@
         state.selectedKey = keys[next];
         renderChain();
         renderInspector();
-        renderRhythm();
       }
     }
 
@@ -1546,7 +1176,6 @@
       const activeOpt = e.target.options[e.target.selectedIndex];
       e.target.title = activeOpt ? activeOpt.title : state.activeDir;
       state.selectedKey = 'mempool';
-      state.activeSectionFilter = null;
       await loadMempool();
     });
 
