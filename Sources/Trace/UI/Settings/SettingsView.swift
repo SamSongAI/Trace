@@ -441,7 +441,7 @@ struct SettingsView: View {
 
     private var shortcutCheatSheet: some View {
         let items: [(key: String, label: String)] = [
-            ("⌘↵", "保存并追加到今日日记"),
+            ("⌘↵", "保存到今日日记"),
             ("⌘1–⌘9", "切换写入分区"),
             ("⌘O", "打开本地时间链视图"),
             ("⌘P", "固定或取消固定面板"),

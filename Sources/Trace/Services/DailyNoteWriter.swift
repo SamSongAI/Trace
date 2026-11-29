@@ -20,7 +20,7 @@ enum DailyNoteWriterError: LocalizedError, Equatable {
     }
 }
 
-/// Appends timestamped Markdown entries to today's Obsidian-compatible daily note file.
+/// Prepends timestamped Markdown entries (newest first) to today's Obsidian-compatible daily note file.
 final class DailyNoteWriter {
     private let settings: DailyNoteSettingsProviding
     private let fileManager: FileManager
@@ -44,7 +44,7 @@ final class DailyNoteWriter {
             do {
                 let exists = fileManager.fileExists(atPath: coordinatedURL.path)
                 let expected = exists ? try String(contentsOf: coordinatedURL, encoding: .utf8) : ""
-                let updated = try Self.appendingRecord(trimmed, to: expected, section: section, now: now)
+                let updated = try Self.insertingRecord(trimmed, to: expected, section: section, now: now)
                 try updated.write(to: coordinatedURL, atomically: true, encoding: .utf8)
             } catch {
                 failure = error
@@ -94,7 +94,7 @@ final class DailyNoteWriter {
         return !trimmed.split(separator: "/").contains("..")
     }
 
-    static func appendingRecord(
+    static func insertingRecord(
         _ text: String,
         to expected: String,
         section: NoteSection? = nil,
@@ -103,17 +103,56 @@ final class DailyNoteWriter {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let newline = expected.contains("\r\n") ? "\r\n" : "\n"
         let formattedBody = formatEntryLines(trimmed, now: now, newline: newline)
+        let lines = scanLineSpans(in: expected)
 
         guard let section else {
             guard !hasUnclosedCodeFence(in: expected) else {
                 throw DailyNoteWriterError.unclosedCodeFence
             }
-            let separator = flatSeparator(for: expected, newline: newline)
-            return expected + separator + formattedBody + newline
+
+            var updated = expected
+            if let frontmatterEnd = frontmatterClosingLineIndex(in: lines) {
+                let firstContentIndex = ((frontmatterEnd + 1)..<lines.count).first { index in
+                    !lines[index].text.trimmingCharacters(in: .whitespaces).isEmpty
+                }
+                if let firstContentIndex {
+                    prependEntry(
+                        formattedBody,
+                        before: firstContentIndex,
+                        lines: lines,
+                        insertionStart: lines[frontmatterEnd].contentEnd,
+                        lead: newline + newline,
+                        newline: newline,
+                        in: &updated
+                    )
+                } else {
+                    updated.replaceSubrange(
+                        lines[frontmatterEnd].contentEnd..<expected.endIndex,
+                        with: newline + newline + formattedBody + newline
+                    )
+                }
+                return updated
+            }
+
+            if let firstContentIndex = lines.indices.first(where: { index in
+                !lines[index].text.trimmingCharacters(in: .whitespaces).isEmpty
+            }) {
+                prependEntry(
+                    formattedBody,
+                    before: firstContentIndex,
+                    lines: lines,
+                    insertionStart: expected.startIndex,
+                    lead: "",
+                    newline: newline,
+                    in: &updated
+                )
+                return updated
+            }
+
+            return formattedBody + newline
         }
 
         let targetHeader = section.header
-        let lines = scanLineSpans(in: expected)
         var fence: (Character, Int)?
         var headerIndex: Int?
 
@@ -167,19 +206,21 @@ final class DailyNoteWriter {
             throw DailyNoteWriterError.unclosedCodeFence
         }
 
-        let lastContentIndex = ((headerLineIndex + 1)..<nextHeadingIndex).last { index in
+        let firstContentIndex = ((headerLineIndex + 1)..<nextHeadingIndex).first { index in
             !lines[index].text.trimmingCharacters(in: .whitespaces).isEmpty
         }
 
         var updated = expected
-        if let lastContentIndex {
-            let endsWithDivider = lines[lastContentIndex].text.trimmingCharacters(in: .whitespaces) == "---"
-            let lead = endsWithDivider
-                ? (newline + newline)
-                : (newline + newline + "---" + newline + newline)
-            let insertionPoint = lines[lastContentIndex].contentEnd
-            let trailing = insertionPoint == expected.endIndex ? newline : ""
-            updated.insert(contentsOf: lead + formattedBody + trailing, at: insertionPoint)
+        if let firstContentIndex {
+            prependEntry(
+                formattedBody,
+                before: firstContentIndex,
+                lines: lines,
+                insertionStart: lines[headerLineIndex].contentEnd,
+                lead: newline + newline,
+                newline: newline,
+                in: &updated
+            )
         } else {
             let spanStart = lines[headerLineIndex].contentEnd
             let spanEnd = nextHeadingIndex < lines.count ? lines[nextHeadingIndex].start : expected.endIndex
@@ -229,18 +270,43 @@ final class DailyNoteWriter {
         return content.hasSuffix(newline) ? newline : newline + newline
     }
 
-    private static func flatSeparator(for expected: String, newline: String) -> String {
-        if expected.isEmpty {
-            return ""
+    private static func prependEntry(
+        _ formattedBody: String,
+        before firstContentIndex: Int,
+        lines: [LineSpan],
+        insertionStart: String.Index,
+        lead: String,
+        newline: String,
+        in updated: inout String
+    ) {
+        let startsWithDivider = lines[firstContentIndex].text.trimmingCharacters(in: .whitespaces) == "---"
+        let tail = startsWithDivider
+            ? (newline + newline)
+            : (newline + newline + "---" + newline + newline)
+        updated.replaceSubrange(insertionStart..<lines[firstContentIndex].start, with: lead + formattedBody + tail)
+    }
+
+    private static func frontmatterClosingLineIndex(in lines: [LineSpan]) -> Int? {
+        guard lines.count >= 3,
+              lines[0].text.trimmingCharacters(in: .whitespaces) == "---",
+              !lines[1].text.trimmingCharacters(in: .whitespaces).isEmpty else {
+            return nil
         }
-        let spans = scanLineSpans(in: expected)
-        let lastNonEmpty = spans.last { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }?.text
-            .trimmingCharacters(in: .whitespaces)
-        let lead = blankLinePrefix(for: expected, newline: newline)
-        if lastNonEmpty == "---" {
-            return lead
+
+        var hasKeyValue = false
+        for index in 1..<lines.count {
+            let trimmed = lines[index].text.trimmingCharacters(in: .whitespaces)
+            if trimmed == "---" || trimmed == "..." {
+                return hasKeyValue ? index : nil
+            }
+            if trimmed.hasPrefix("`") || trimmed.hasPrefix("## ") {
+                return nil
+            }
+            if trimmed.contains(":") {
+                hasKeyValue = true
+            }
         }
-        return lead + "---" + newline + newline
+        return nil
     }
 
     private static func hasUnclosedCodeFence(in expected: String) -> Bool {

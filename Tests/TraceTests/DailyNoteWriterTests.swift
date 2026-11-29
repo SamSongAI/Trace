@@ -21,7 +21,7 @@ final class DailyNoteWriterTests: XCTestCase {
         try FileManager.default.removeItem(at: root)
     }
 
-    func testDefaultPathAndTimestampedAppendFormat() throws {
+    func testDefaultPathAndTimestampedPrependFormat() throws {
         let writer = DailyNoteWriter(settings: settings)
         let firstDate = makeDate(year: 2026, month: 11, day: 29, hour: 14, minute: 30)
         let secondDate = makeDate(year: 2026, month: 11, day: 29, hour: 15, minute: 5)
@@ -38,7 +38,7 @@ final class DailyNoteWriterTests: XCTestCase {
 
         try writer.saveCapture(text: "第二条想法", now: secondDate)
         let secondContent = try String(contentsOf: file, encoding: .utf8)
-        XCTAssertEqual(secondContent, "`2026-11-29 14:30`\n\n第一条想法 #随想\n\n---\n\n`2026-11-29 15:05`\n\n第二条想法\n")
+        XCTAssertEqual(secondContent, "`2026-11-29 15:05`\n\n第二条想法\n\n---\n\n`2026-11-29 14:30`\n\n第一条想法 #随想\n")
     }
 
     func testCustomDailyFolderAndVaultRootPlacement() throws {
@@ -84,20 +84,23 @@ final class DailyNoteWriterTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: slashFile.path))
     }
 
-    func testAppendingPreservesExistingBytesAndCRLFLineEndings() throws {
+    func testPrependingPreservesFrontmatterExistingBytesAndCRLFLineEndings() throws {
         let writer = DailyNoteWriter(settings: settings)
         let date = makeDate(year: 2026, month: 11, day: 29, hour: 10, minute: 0)
         let file = try writer.dailyNoteFileURL(for: date)
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
 
-        let previous = "---\r\ntags: [daily]\r\n---\r\n\r\n# 今日\r\n\r\n旧记录\r\n"
+        let frontmatter = "---\r\ntags: [daily]\r\n---\r\n\r\n"
+        let body = "# 今日\r\n\r\n旧记录\r\n"
+        let previous = frontmatter + body
         try previous.write(to: file, atomically: true, encoding: .utf8)
 
         try writer.saveCapture(text: "第一行\n第二行", now: date)
         let updated = try String(contentsOf: file, encoding: .utf8)
 
-        XCTAssertTrue(updated.hasPrefix(previous))
-        XCTAssertEqual(updated, previous + "\r\n---\r\n\r\n`2026-11-29 10:00`\r\n\r\n第一行\r\n第二行\r\n")
+        XCTAssertTrue(updated.hasPrefix(frontmatter))
+        XCTAssertTrue(updated.hasSuffix(body))
+        XCTAssertEqual(updated, frontmatter + "`2026-11-29 10:00`\r\n\r\n第一行\r\n第二行\r\n\r\n---\r\n\r\n" + body)
     }
 
     func testMultilineAndBlockInputsPreserveAlignmentWithoutBullets() throws {
@@ -112,11 +115,10 @@ final class DailyNoteWriterTests: XCTestCase {
 
         let content = try String(contentsOf: writer.dailyNoteFileURL(for: firstDate), encoding: .utf8)
         let expected = [
-            "`2026-11-29 19:17`",
+            "`2026-11-29 19:25`",
             "",
-            "第一段",
-            "",
-            "第二段",
+            "- 子项一",
+            "- 子项二",
             "",
             "---",
             "",
@@ -128,17 +130,25 @@ final class DailyNoteWriterTests: XCTestCase {
             "",
             "---",
             "",
-            "`2026-11-29 19:25`",
+            "`2026-11-29 19:17`",
             "",
-            "- 子项一",
-            "- 子项二",
+            "第一段",
+            "",
+            "第二段",
             ""
         ].joined(separator: "\n")
         XCTAssertEqual(content, expected)
 
-        let withTrailingDivider = "`19:00`\n旧记录\n\n---\n"
-        let appended = try DailyNoteWriter.appendingRecord("新记录", to: withTrailingDivider, now: thirdDate)
-        XCTAssertEqual(appended, "`19:00`\n旧记录\n\n---\n\n`2026-11-29 19:25`\n\n新记录\n")
+        let withLeadingDivider = "---\n\n`19:00`\n旧记录\n"
+        let prepended = try DailyNoteWriter.insertingRecord("新记录", to: withLeadingDivider, now: thirdDate)
+        XCTAssertEqual(prepended, "`2026-11-29 19:25`\n\n新记录\n\n---\n\n`19:00`\n旧记录\n")
+
+        let twoEntriesWithLeadingDivider = "---\n\n`19:00`\n\n旧记录1\n\n---\n\n`18:00`\n\n旧记录2\n"
+        let notMisreadAsFrontmatter = try DailyNoteWriter.insertingRecord("最新记录", to: twoEntriesWithLeadingDivider, now: thirdDate)
+        XCTAssertEqual(
+            notMisreadAsFrontmatter,
+            "`2026-11-29 19:25`\n\n最新记录\n\n---\n\n`19:00`\n\n旧记录1\n\n---\n\n`18:00`\n\n旧记录2\n"
+        )
     }
 
     func testUnsafeFoldersMissingRootAndEscapingSymlinkAreRejected() throws {
@@ -186,7 +196,7 @@ final class DailyNoteWriterTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), original)
     }
 
-    func testSectionAppendCreatesAndAppendsChronologicallyUnderH2Heading() throws {
+    func testSectionInsertCreatesAndPrependsReverseChronologicallyUnderH2Heading() throws {
         let writer = DailyNoteWriter(settings: settings)
         let noteSection = NoteSection(index: 0, title: "Note")
         let traceSection = NoteSection(index: 1, title: "Trace")
@@ -203,15 +213,15 @@ final class DailyNoteWriterTests: XCTestCase {
         let expected = [
             "## Note",
             "",
-            "`2026-11-29 14:30`",
-            "",
-            "第一条 Note",
-            "",
-            "---",
-            "",
             "`2026-11-29 16:00`",
             "",
             "第二条 Note",
+            "",
+            "---",
+            "",
+            "`2026-11-29 14:30`",
+            "",
+            "第一条 Note",
             "",
             "## Trace",
             "",
@@ -223,10 +233,11 @@ final class DailyNoteWriterTests: XCTestCase {
         XCTAssertEqual(content, expected)
     }
 
-    func testSectionAppendHandlesEmptySectionCodeFenceAndCRLF() throws {
+    func testSectionInsertHandlesEmptySectionCodeFenceAndCRLF() throws {
         let writer = DailyNoteWriter(settings: settings)
         let noteSection = NoteSection(index: 0, title: "Note")
         let date = makeDate(year: 2026, month: 11, day: 29, hour: 18, minute: 45)
+        let laterDate = makeDate(year: 2026, month: 11, day: 29, hour: 19, minute: 10)
         let file = try writer.dailyNoteFileURL(for: date)
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
 
@@ -238,8 +249,20 @@ final class DailyNoteWriterTests: XCTestCase {
         let expected = "```markdown\r\n## Note\r\n```\r\n\r\n## Note\r\n\r\n`2026-11-29 18:45`\r\n\r\n真正写入这里\r\n\r\n## Link\r\n\r\n`10:00`\r\n已有链接\r\n"
         XCTAssertEqual(updated, expected)
 
+        try writer.saveCapture(text: "最新一条", to: noteSection, now: laterDate)
+        let updatedTwice = try String(contentsOf: file, encoding: .utf8)
+        let expectedTwice = "```markdown\r\n## Note\r\n```\r\n\r\n## Note\r\n\r\n`2026-11-29 19:10`\r\n\r\n最新一条\r\n\r\n---\r\n\r\n`2026-11-29 18:45`\r\n\r\n真正写入这里\r\n\r\n## Link\r\n\r\n`10:00`\r\n已有链接\r\n"
+        XCTAssertEqual(updatedTwice, expectedTwice)
+
+        let withLeadingDividerCRLF = "## Note\r\n\r\n---\r\n\r\n`2026-11-29 18:45`\r\n\r\n已有\r\n"
+        let insertedNoDoubleDivider = try DailyNoteWriter.insertingRecord("新条", to: withLeadingDividerCRLF, section: noteSection, now: laterDate)
+        XCTAssertEqual(
+            insertedNoDoubleDivider,
+            "## Note\r\n\r\n`2026-11-29 19:10`\r\n\r\n新条\r\n\r\n---\r\n\r\n`2026-11-29 18:45`\r\n\r\n已有\r\n"
+        )
+
         let unclosed = "## Note\n\n```swift\nlet a = 1\n\n## Trace\n"
-        XCTAssertThrowsError(try DailyNoteWriter.appendingRecord("不能写进未闭合代码块", to: unclosed, section: noteSection, now: date)) { error in
+        XCTAssertThrowsError(try DailyNoteWriter.insertingRecord("不能写进未闭合代码块", to: unclosed, section: noteSection, now: date)) { error in
             XCTAssertEqual(error as? DailyNoteWriterError, .unclosedCodeFence)
         }
     }
