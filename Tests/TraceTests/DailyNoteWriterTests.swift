@@ -175,6 +175,78 @@ final class DailyNoteWriterTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), original)
     }
 
+    func testSectionAppendCreatesAndAppendsChronologicallyUnderH2Heading() throws {
+        let writer = DailyNoteWriter(settings: settings)
+        let noteSection = NoteSection(index: 0, title: "Note")
+        let traceSection = NoteSection(index: 1, title: "Trace")
+
+        let t1 = makeDate(year: 2026, month: 11, day: 29, hour: 14, minute: 30)
+        let t2 = makeDate(year: 2026, month: 11, day: 29, hour: 15, minute: 5)
+        let t3 = makeDate(year: 2026, month: 11, day: 29, hour: 16, minute: 0)
+
+        try writer.saveCapture(text: "第一条 Note", to: noteSection, now: t1)
+        try writer.saveCapture(text: "第一条 Trace", to: traceSection, now: t2)
+        try writer.saveCapture(text: "第二条 Note", to: noteSection, now: t3)
+
+        let content = try String(contentsOf: writer.dailyNoteFileURL(for: t1), encoding: .utf8)
+        let expected = [
+            "## Note",
+            "",
+            "- `14:30` 第一条 Note",
+            "- `16:00` 第二条 Note",
+            "",
+            "## Trace",
+            "",
+            "- `15:05` 第一条 Trace",
+            ""
+        ].joined(separator: "\n")
+        XCTAssertEqual(content, expected)
+    }
+
+    func testSectionAppendHandlesEmptySectionCodeFenceAndCRLF() throws {
+        let writer = DailyNoteWriter(settings: settings)
+        let noteSection = NoteSection(index: 0, title: "Note")
+        let date = makeDate(year: 2026, month: 11, day: 29, hour: 18, minute: 45)
+        let file = try writer.dailyNoteFileURL(for: date)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+
+        let existing = "```markdown\r\n## Note\r\n```\r\n\r\n## Note\r\n\r\n## Link\r\n\r\n- `10:00` 已有链接\r\n"
+        try existing.write(to: file, atomically: true, encoding: .utf8)
+
+        try writer.saveCapture(text: "真正写入这里", to: noteSection, now: date)
+        let updated = try String(contentsOf: file, encoding: .utf8)
+        let expected = "```markdown\r\n## Note\r\n```\r\n\r\n## Note\r\n\r\n- `18:45` 真正写入这里\r\n\r\n## Link\r\n\r\n- `10:00` 已有链接\r\n"
+        XCTAssertEqual(updated, expected)
+
+        let unclosed = "## Note\n\n```swift\nlet a = 1\n\n## Trace\n"
+        XCTAssertThrowsError(try DailyNoteWriter.appendingRecord("不能写进未闭合代码块", to: unclosed, section: noteSection, now: date)) { error in
+            XCTAssertEqual(error as? DailyNoteWriterError, .unclosedCodeFence)
+        }
+    }
+
+    func testAppSettingsSectionManagementAndLastUsedClamping() {
+        let localSuite = "Trace.SectionSettings." + UUID().uuidString
+        let localDefaults = UserDefaults(suiteName: localSuite)!
+        defer { localDefaults.removePersistentDomain(forName: localSuite) }
+
+        let localSettings = AppSettings(defaults: localDefaults)
+        XCTAssertEqual(localSettings.sectionTitles, NoteSection.defaultTitles)
+
+        localSettings.addSection(title: "灵感")
+        XCTAssertEqual(localSettings.sectionTitles.count, 5)
+        localSettings.lastUsedSectionIndex = 4
+        localSettings.moveSection(at: 4, by: -1)
+        XCTAssertEqual(localSettings.sectionTitles[3], "灵感")
+        XCTAssertEqual(localSettings.lastUsedSectionIndex, 3)
+
+        localSettings.removeSection(at: 4)
+        XCTAssertEqual(localSettings.sectionTitles.count, 4)
+
+        let reloaded = AppSettings(defaults: localDefaults)
+        XCTAssertEqual(reloaded.sectionTitles[3], "灵感")
+        XCTAssertEqual(reloaded.lastUsedSectionIndex, 3)
+    }
+
     private func makeDate(year: Int, month: Int, day: Int, hour: Int, minute: Int) -> Date {
         var components = DateComponents()
         components.calendar = Calendar(identifier: .gregorian)

@@ -38,8 +38,12 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         self.writer = writer
         self.viewModel = viewModel
         super.init()
+        if let initialSection = settings.section(at: settings.lastUsedSectionIndex) ?? settings.sections.first {
+            self.viewModel.selectedSection = initialSection
+        }
         bindPinnedBehavior()
         bindDraftState()
+        bindSectionState()
         bindThemeAppearance()
         bindDayChange()
     }
@@ -119,7 +123,6 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         let rootView = CaptureView(
             viewModel: viewModel,
             settings: settings,
-            onSave: { [weak self] in self?.saveCurrentNote() },
             onClose: { [weak self] in self?.hide() },
             onOpenSettings: { NotificationCenter.default.post(name: .traceOpenSettings, object: nil) },
             onPasteImages: { [weak self] images in
@@ -160,6 +163,12 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             }
             if flags == .command, event.charactersIgnoringModifiers == "," {
                 NotificationCenter.default.post(name: .traceOpenSettings, object: nil)
+                return nil
+            }
+            if flags == .command,
+               let key = event.charactersIgnoringModifiers,
+               let section = selectSection(forShortcutKey: key) {
+                viewModel.selectedSection = section
                 return nil
             }
             if event.keyCode == UInt16(kVK_Escape) {
@@ -306,13 +315,14 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         do {
             let savedAt = Date()
             let destination = try destinationURL(at: savedAt)
-            try writer.saveCapture(text: trimmedText, now: savedAt)
+            let activeSection = settings.section(at: viewModel.selectedSection.index) ?? settings.sections.first
+            try writer.saveCapture(text: trimmedText, to: activeSection, now: savedAt)
             viewModel.lastSavedURL = destination
 
             // Clear only the text that was just written. Feedback must not clear a later draft.
             viewModel.resetInput()
-            if viewModel.pinned {
-                viewModel.showToast("已保存到 \(destination.lastPathComponent)")
+            if let activeSection {
+                viewModel.showToast("已保存到「\(activeSection.title)」")
             }
 
             viewModel.beginSendAnimation { [weak self] in
@@ -411,6 +421,31 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 self?.settings.draftText = text
             }
             .store(in: &cancellables)
+    }
+
+    private func bindSectionState() {
+        viewModel.$selectedSection
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak self] section in
+                self?.settings.lastUsedSectionIndex = section.index
+            }
+            .store(in: &cancellables)
+
+        settings.$sectionTitles
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.viewModel.syncSelectedSection(with: self.settings.sections)
+            }
+            .store(in: &cancellables)
+    }
+
+    private func selectSection(forShortcutKey key: String) -> NoteSection? {
+        guard let number = Int(key), (1...NoteSection.maximumCount).contains(number) else {
+            return nil
+        }
+        return settings.section(at: number - 1)
     }
 
     private func bindThemeAppearance() {

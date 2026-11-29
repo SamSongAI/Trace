@@ -30,7 +30,7 @@ final class DailyNoteWriter {
         self.fileManager = fileManager
     }
 
-    func saveCapture(text: String, now: Date = Date()) throws {
+    func saveCapture(text: String, to section: NoteSection? = nil, now: Date = Date()) throws {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
 
@@ -44,7 +44,7 @@ final class DailyNoteWriter {
             do {
                 let exists = fileManager.fileExists(atPath: coordinatedURL.path)
                 let expected = exists ? try String(contentsOf: coordinatedURL, encoding: .utf8) : ""
-                let updated = try Self.appendingRecord(trimmed, to: expected, now: now)
+                let updated = try Self.appendingRecord(trimmed, to: expected, section: section, now: now)
                 try updated.write(to: coordinatedURL, atomically: true, encoding: .utf8)
             } catch {
                 failure = error
@@ -94,10 +94,149 @@ final class DailyNoteWriter {
         return !trimmed.split(separator: "/").contains("..")
     }
 
-    static func appendingRecord(_ text: String, to expected: String, now: Date) throws -> String {
+    static func appendingRecord(
+        _ text: String,
+        to expected: String,
+        section: NoteSection? = nil,
+        now: Date
+    ) throws -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let newline = expected.contains("\r\n") ? "\r\n" : "\n"
+        let formattedBody = formatEntryLines(trimmed, now: now, newline: newline)
 
-        // An open Markdown fence would swallow the appended entry. Never modify user source implicitly.
+        guard let section else {
+            guard !hasUnclosedCodeFence(in: expected) else {
+                throw DailyNoteWriterError.unclosedCodeFence
+            }
+            let separator: String
+            if expected.isEmpty {
+                separator = ""
+            } else if expected.hasSuffix(newline + newline) {
+                separator = ""
+            } else if endsWithBulletListItem(expected) {
+                separator = expected.hasSuffix(newline) ? "" : newline
+            } else {
+                separator = expected.hasSuffix(newline) ? newline : newline + newline
+            }
+            return expected + separator + formattedBody + newline
+        }
+
+        let targetHeader = section.header
+        let lines = scanLineSpans(in: expected)
+        var fence: (Character, Int)?
+        var headerIndex: Int?
+
+        for (index, span) in lines.enumerated() {
+            let trimmedLine = span.text.trimmingCharacters(in: .whitespaces)
+            if let active = fence {
+                if trimmedLine.count >= active.1, trimmedLine.allSatisfy({ $0 == active.0 }) {
+                    fence = nil
+                }
+                continue
+            }
+            if trimmedLine.hasPrefix("```") || trimmedLine.hasPrefix("~~~"), let first = trimmedLine.first {
+                fence = (first, trimmedLine.prefix(while: { $0 == first }).count)
+                continue
+            }
+            if trimmedLine == targetHeader {
+                headerIndex = index
+                break
+            }
+        }
+
+        guard let headerLineIndex = headerIndex else {
+            guard fence == nil else {
+                throw DailyNoteWriterError.unclosedCodeFence
+            }
+            let separator: String
+            if expected.isEmpty || expected.hasSuffix(newline + newline) {
+                separator = ""
+            } else if expected.hasSuffix(newline) {
+                separator = newline
+            } else {
+                separator = newline + newline
+            }
+            return expected + separator + targetHeader + newline + newline + formattedBody + newline
+        }
+
+        var nextHeadingIndex = lines.count
+        fence = nil
+        for index in (headerLineIndex + 1)..<lines.count {
+            let trimmedLine = lines[index].text.trimmingCharacters(in: .whitespaces)
+            if let active = fence {
+                if trimmedLine.count >= active.1, trimmedLine.allSatisfy({ $0 == active.0 }) {
+                    fence = nil
+                }
+                continue
+            }
+            if trimmedLine.hasPrefix("```") || trimmedLine.hasPrefix("~~~"), let first = trimmedLine.first {
+                fence = (first, trimmedLine.prefix(while: { $0 == first }).count)
+                continue
+            }
+            if trimmedLine.hasPrefix("# ") || trimmedLine.hasPrefix("## ") {
+                nextHeadingIndex = index
+                break
+            }
+        }
+
+        guard fence == nil else {
+            throw DailyNoteWriterError.unclosedCodeFence
+        }
+
+        let lastContentIndex = ((headerLineIndex + 1)..<nextHeadingIndex).last { index in
+            !lines[index].text.trimmingCharacters(in: .whitespaces).isEmpty
+        }
+
+        var updated = expected
+        if let lastContentIndex {
+            let sectionLines = lines[(headerLineIndex + 1)...lastContentIndex].map(\.text)
+            let lead = endsWithBulletListItem(lines: sectionLines) ? newline : (newline + newline)
+            let insertionPoint = lines[lastContentIndex].contentEnd
+            let trailing = insertionPoint == expected.endIndex ? newline : ""
+            updated.insert(contentsOf: lead + formattedBody + trailing, at: insertionPoint)
+        } else {
+            let spanStart = lines[headerLineIndex].contentEnd
+            let spanEnd = nextHeadingIndex < lines.count ? lines[nextHeadingIndex].start : expected.endIndex
+            let trailing = nextHeadingIndex < lines.count ? newline : ""
+            updated.replaceSubrange(spanStart..<spanEnd, with: newline + newline + formattedBody + newline + trailing)
+        }
+
+        return updated
+    }
+
+    private struct LineSpan {
+        let start: String.Index
+        let contentEnd: String.Index
+        let text: String
+    }
+
+    private static func scanLineSpans(in content: String) -> [LineSpan] {
+        var spans: [LineSpan] = []
+        var idx = content.startIndex
+
+        while idx < content.endIndex {
+            let lineStart = idx
+            while idx < content.endIndex && !isLineBreak(content[idx]) {
+                idx = content.index(after: idx)
+            }
+            let contentEnd = idx
+            spans.append(LineSpan(
+                start: lineStart,
+                contentEnd: contentEnd,
+                text: String(content[lineStart..<contentEnd])
+            ))
+            if idx < content.endIndex {
+                idx = content.index(after: idx)
+            }
+        }
+        return spans
+    }
+
+    private static func isLineBreak(_ ch: Character) -> Bool {
+        ch == "\n" || ch == "\r" || ch == "\r\n"
+    }
+
+    private static func hasUnclosedCodeFence(in expected: String) -> Bool {
         var fence: (Character, Int)?
         for line in expected.components(separatedBy: .newlines) {
             let value = line.trimmingCharacters(in: .whitespaces)
@@ -109,11 +248,10 @@ final class DailyNoteWriter {
                 fence = (first, value.prefix(while: { $0 == first }).count)
             }
         }
-        guard fence == nil else {
-            throw DailyNoteWriterError.unclosedCodeFence
-        }
+        return fence != nil
+    }
 
-        let newline = expected.contains("\r\n") ? "\r\n" : "\n"
+    private static func formatEntryLines(_ trimmed: String, now: Date, newline: String) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "HH:mm"
@@ -138,20 +276,7 @@ final class DailyNoteWriter {
                 }
             }
         }
-        let formattedEntry = formattedLines.joined(separator: newline) + newline
-
-        let separator: String
-        if expected.isEmpty {
-            separator = ""
-        } else if expected.hasSuffix(newline + newline) {
-            separator = ""
-        } else if endsWithBulletListItem(expected) {
-            separator = expected.hasSuffix(newline) ? "" : newline
-        } else {
-            separator = expected.hasSuffix(newline) ? newline : newline + newline
-        }
-
-        return expected + separator + formattedEntry
+        return formattedLines.joined(separator: newline)
     }
 
     private static func startsWithMarkdownBlock(_ line: String) -> Bool {
@@ -170,7 +295,10 @@ final class DailyNoteWriter {
         let normalized = content
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
-        let lines = normalized.components(separatedBy: "\n")
+        return endsWithBulletListItem(lines: normalized.components(separatedBy: "\n"))
+    }
+
+    private static func endsWithBulletListItem(lines: [String]) -> Bool {
         var index = lines.count - 1
         while index >= 0 && lines[index].trimmingCharacters(in: .whitespaces).isEmpty {
             index -= 1

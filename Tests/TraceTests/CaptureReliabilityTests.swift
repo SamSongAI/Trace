@@ -116,7 +116,7 @@ final class CaptureReliabilityTests: XCTestCase {
         context.controller.saveCurrentNote()
 
         XCTAssertNil(context.viewModel.previewImagePath)
-        XCTAssertTrue(context.viewModel.toastMessage?.hasPrefix("已保存到 ") == true)
+        XCTAssertEqual(context.viewModel.toastMessage, "已保存到「Note」")
     }
 
     private func makeContext() throws -> Context {

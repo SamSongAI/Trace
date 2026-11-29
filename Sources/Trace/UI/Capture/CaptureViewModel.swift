@@ -3,6 +3,7 @@ import Foundation
 final class CaptureViewModel: ObservableObject {
     @Published var pinned = false
     @Published var text: String = ""
+    @Published var selectedSection: NoteSection
     @Published var errorMessage: String?
     @Published var toastMessage: String?
     @Published var pastedImagePaths: [String] = []
@@ -11,6 +12,18 @@ final class CaptureViewModel: ObservableObject {
     @Published var currentDate: Date = Date()
     @Published var isSending: Bool = false
     @Published var lastSavedURL: URL?
+
+    init(selectedSection: NoteSection = NoteSection(index: 0, title: NoteSection.defaultTitles[0])) {
+        self.selectedSection = selectedSection
+    }
+
+    func syncSelectedSection(with sections: [NoteSection]) {
+        guard !sections.isEmpty else { return }
+        let matched = sections.first { $0.index == selectedSection.index } ?? sections[0]
+        if matched.index != selectedSection.index || matched.title != selectedSection.title {
+            selectedSection = matched
+        }
+    }
 
     func resetInput() {
         text = ""

@@ -173,7 +173,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let window = NSWindow(contentViewController: NSHostingController(rootView: rootView))
             window.title = "Trace 设置"
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-            window.setContentSize(NSSize(width: 520, height: 580))
+            window.setContentSize(NSSize(width: 520, height: 680))
             window.minSize = NSSize(width: 460, height: 480)
             window.isReleasedWhenClosed = false
             window.center()

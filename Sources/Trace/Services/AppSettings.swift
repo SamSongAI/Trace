@@ -51,6 +51,8 @@ enum SettingKeys {
     static let panelHeight = "trace.panel.height"
     static let appThemePreset = "trace.appThemePreset"
     static let draftText = "trace.draftText"
+    static let sectionTitles = "trace.sectionTitles"
+    static let lastUsedSectionIndex = "trace.lastUsedSectionIndex"
 }
 
 enum LegacySettingKeys {
@@ -149,6 +151,31 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    @Published var sectionTitles: [String] {
+        didSet {
+            let normalized = Self.normalizedSectionTitles(sectionTitles)
+            if normalized != sectionTitles {
+                sectionTitles = normalized
+                return
+            }
+            defaults.set(sectionTitles, forKey: SettingKeys.sectionTitles)
+            if lastUsedSectionIndex >= sectionTitles.count {
+                lastUsedSectionIndex = max(0, sectionTitles.count - 1)
+            }
+        }
+    }
+
+    var lastUsedSectionIndex: Int {
+        get {
+            let stored = defaults.integer(forKey: SettingKeys.lastUsedSectionIndex)
+            return min(max(stored, 0), max(0, sectionTitles.count - 1))
+        }
+        set {
+            let clamped = min(max(newValue, 0), max(0, sectionTitles.count - 1))
+            defaults.set(clamped, forKey: SettingKeys.lastUsedSectionIndex)
+        }
+    }
+
     var draftText: String {
         get { defaults.string(forKey: SettingKeys.draftText) ?? "" }
         set {
@@ -214,6 +241,9 @@ final class AppSettings: ObservableObject {
             appThemePreset = .defaultValue
             defaults.set(AppThemePreset.defaultValue.rawValue, forKey: SettingKeys.appThemePreset)
         }
+
+        let storedSections = defaults.stringArray(forKey: SettingKeys.sectionTitles)
+        sectionTitles = Self.normalizedSectionTitles(storedSections ?? NoteSection.defaultTitles)
     }
 
     var hasVaultPath: Bool {
@@ -246,6 +276,72 @@ final class AppSettings: ObservableObject {
 
     var appTheme: TraceTheme {
         appThemePreset.theme
+    }
+
+    var sections: [NoteSection] {
+        sectionTitles.enumerated().map { index, rawTitle in
+            NoteSection(index: index, title: normalizedSectionTitle(rawTitle, index: index))
+        }
+    }
+
+    var canAddSection: Bool {
+        sectionTitles.count < NoteSection.maximumCount
+    }
+
+    var canRemoveSection: Bool {
+        sectionTitles.count > NoteSection.minimumCount
+    }
+
+    func title(for section: NoteSection) -> String {
+        guard sectionTitles.indices.contains(section.index) else {
+            return normalizedSectionTitle(section.title, index: section.index)
+        }
+        return normalizedSectionTitle(sectionTitles[section.index], index: section.index)
+    }
+
+    func section(at index: Int) -> NoteSection? {
+        let all = sections
+        guard all.indices.contains(index) else { return nil }
+        return all[index]
+    }
+
+    func addSection(title: String? = nil) {
+        guard canAddSection else { return }
+        let nextIndex = sectionTitles.count
+        let resolvedTitle = title.map { normalizedSectionTitle($0, index: nextIndex) }
+            ?? NoteSection.defaultTitle(for: nextIndex)
+        sectionTitles.append(resolvedTitle)
+    }
+
+    func removeSection(at index: Int) {
+        guard canRemoveSection, sectionTitles.indices.contains(index) else { return }
+        sectionTitles.remove(at: index)
+        if lastUsedSectionIndex >= sectionTitles.count {
+            lastUsedSectionIndex = max(0, sectionTitles.count - 1)
+        }
+    }
+
+    func moveSection(at index: Int, by offset: Int) {
+        let targetIndex = index + offset
+        guard sectionTitles.indices.contains(index),
+              sectionTitles.indices.contains(targetIndex),
+              index != targetIndex else { return }
+        sectionTitles.swapAt(index, targetIndex)
+        if lastUsedSectionIndex == index {
+            lastUsedSectionIndex = targetIndex
+        } else if lastUsedSectionIndex == targetIndex {
+            lastUsedSectionIndex = index
+        }
+    }
+
+    func normalizedSectionTitle(_ raw: String, index: Int) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? NoteSection.defaultTitle(for: index) : trimmed
+    }
+
+    private static func normalizedSectionTitles(_ titles: [String]) -> [String] {
+        let capped = Array(titles.prefix(NoteSection.maximumCount))
+        return capped.isEmpty ? NoteSection.defaultTitles : capped
     }
 
     func dailyNotePreviewRelativePath(for date: Date = Date()) -> String {

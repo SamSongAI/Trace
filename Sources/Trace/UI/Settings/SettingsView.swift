@@ -16,6 +16,7 @@ struct SettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 storageSection
+                sectionsSection
                 shortcutSection
                 themeSection
 
@@ -148,6 +149,88 @@ struct SettingsView: View {
         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 
+    private var sectionsSection: some View {
+        sectionCard(title: "日记分区") {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(settings.sectionTitles.indices, id: \.self) { index in
+                    HStack(spacing: 8) {
+                        Text("⌘\(index + 1)")
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(theme.caption)
+                            .frame(width: 28, alignment: .leading)
+
+                        TextField(
+                            NoteSection.defaultTitle(for: index),
+                            text: Binding(
+                                get: {
+                                    settings.sectionTitles.indices.contains(index) ? settings.sectionTitles[index] : ""
+                                },
+                                set: { newValue in
+                                    guard settings.sectionTitles.indices.contains(index) else { return }
+                                    settings.sectionTitles[index] = newValue
+                                }
+                            )
+                        )
+                        .textFieldStyle(.roundedBorder)
+
+                        Button {
+                            settings.moveSection(at: index, by: -1)
+                        } label: {
+                            Image(systemName: "chevron.up")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(index > 0 ? theme.iconMuted : theme.caption.opacity(0.35))
+                                .frame(width: 22, height: 22)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(index == 0)
+                        .help("上移")
+
+                        Button {
+                            settings.moveSection(at: index, by: 1)
+                        } label: {
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(index < settings.sectionTitles.count - 1 ? theme.iconMuted : theme.caption.opacity(0.35))
+                                .frame(width: 22, height: 22)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(index >= settings.sectionTitles.count - 1)
+                        .help("下移")
+
+                        Button {
+                            settings.removeSection(at: index)
+                        } label: {
+                            Image(systemName: "minus.circle")
+                                .font(.system(size: 13))
+                                .foregroundStyle(settings.canRemoveSection ? theme.iconMuted : theme.caption.opacity(0.35))
+                                .frame(width: 22, height: 22)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!settings.canRemoveSection)
+                        .help("删除分区")
+                    }
+                }
+
+                Divider().overlay(theme.border)
+
+                HStack {
+                    Button("+ 添加分区") {
+                        settings.addSection()
+                    }
+                    .disabled(!settings.canAddSection)
+
+                    Spacer(minLength: 8)
+
+                    Text("写入 ## 分区标题下，在面板按 ⌘1–⌘9 切换（最多 9 个）")
+                        .font(.system(size: 11))
+                        .foregroundStyle(theme.caption)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+            }
+        }
+    }
+
     private var shortcutSection: some View {
         sectionCard(title: "快捷键与启动") {
             VStack(alignment: .leading, spacing: 12) {
@@ -190,7 +273,7 @@ struct SettingsView: View {
                         .foregroundStyle(theme.accentStrong)
                 }
 
-                Text("面板内快捷键：⌘↵ 保存 · ⌘P 固定面板 · ⌘, 打开设置 · Esc 收起（保留草稿）")
+                Text("面板内快捷键：⌘↵ 保存 · ⌘1–⌘9 切换分区 · ⌘P 固定面板 · ⌘, 打开设置 · Esc 收起（保留草稿）")
                     .font(.system(size: 11))
                     .foregroundStyle(theme.caption)
 
@@ -318,6 +401,10 @@ struct SettingsView: View {
             let candidate = KeyboardShortcut.from(event: event)
             guard candidate.modifiers & UInt32(cmdKey | optionKey | controlKey) != 0 else {
                 hotKeyError = "请至少包含 ⌘、⌥ 或 ⌃ 修饰键，不能仅使用 ⇧ 或单键。"
+                return nil
+            }
+            guard !candidate.isReservedSectionSwitch else {
+                hotKeyError = "⌘1–⌘9 用于快速切换分区，请使用其他组合键。"
                 return nil
             }
             let reserved = [
