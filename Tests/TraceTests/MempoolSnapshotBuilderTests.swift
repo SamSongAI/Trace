@@ -21,7 +21,7 @@ final class MempoolSnapshotBuilderTests: XCTestCase {
         XCTAssertNil(MempoolSnapshotBuilder.parseDate(from: root.appendingPathComponent("2026-02-30.md"), relativePath: "2026-02-30.md"))
     }
 
-    func testParsesFlomoDateTimePillBulletLegacyAndFencedCode() throws {
+    func testParsesDateTimePillBulletLegacyAndFencedCode() throws {
         let mdURL = root.appendingPathComponent("2026 11月29日 星期日.md")
         let markdown = [
             "---",
@@ -32,7 +32,7 @@ final class MempoolSnapshotBuilderTests: XCTestCase {
             "",
             "`2026-11-29 19:17`",
             "",
-            "第一条 Flomo 风格内容。",
+            "第一条时间戳胶囊内容。",
             "",
             "第二段。",
             "",
@@ -67,7 +67,7 @@ final class MempoolSnapshotBuilderTests: XCTestCase {
         XCTAssertEqual(snap.mempool.txCount, 4)
         XCTAssertEqual(snap.mempool.dominantSection, "Note")
         XCTAssertEqual(snap.mempool.txs[0].time, "19:17")
-        XCTAssertEqual(snap.mempool.txs[0].text, "第一条 Flomo 风格内容。\n\n第二段。")
+        XCTAssertEqual(snap.mempool.txs[0].text, "第一条时间戳胶囊内容。\n\n第二段。")
         XCTAssertEqual(snap.mempool.txs[1].time, "20:27")
         XCTAssertEqual(snap.mempool.txs[2].time, "20:35")
         XCTAssertEqual(snap.mempool.txs[2].text, "列表项条目\n缩进续行")

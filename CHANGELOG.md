@@ -13,7 +13,8 @@ This file tracks shipped changes for public Trace releases.
 
 ### Changed
 
-- Updated Daily Note formatting to Flomo-inspired full date-time pills (`` `yyyy-MM-dd HH:mm` ``) separated by `---`, inserted **newest-first** at the top of each section.
+- Updated Daily Note formatting to standalone full date-time pills (`` `yyyy-MM-dd HH:mm` ``) with a blank line before body text and `---` dividers, inserted **newest-first** at the top of each section.
+- Switched to regular macOS activation policy so Trace shows its running indicator in the Dock alongside the menu bar item.
 - Streamlined the capture workflow to focus solely on fast daily note capture, removing redundant legacy storage modes and dead assets.
 
 ## [1.0.3] - 2026-04-14
