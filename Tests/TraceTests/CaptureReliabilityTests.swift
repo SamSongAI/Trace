@@ -96,6 +96,64 @@ final class CaptureReliabilityTests: XCTestCase {
         XCTAssertEqual(context.viewModel.toastMessage, "已保存到「Note」")
     }
 
+    func testRecallLastSentTextRestoresOnlyWhenEmpty() throws {
+        let context = try makeContext()
+        XCTAssertFalse(context.controller.recallLastSentTextIfEmpty())
+
+        context.viewModel.text = "刚发送的闪念"
+        context.controller.saveCurrentNote()
+        XCTAssertEqual(context.viewModel.text, "")
+        XCTAssertEqual(context.viewModel.lastSentText, "刚发送的闪念")
+
+        let finished = expectation(description: "Save completion resets isSending")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            finished.fulfill()
+        }
+        wait(for: [finished], timeout: 2)
+
+        context.viewModel.text = "已有未发草稿"
+        XCTAssertFalse(context.controller.recallLastSentTextIfEmpty())
+        XCTAssertEqual(context.viewModel.text, "已有未发草稿")
+
+        context.viewModel.text = ""
+        XCTAssertTrue(context.controller.recallLastSentTextIfEmpty())
+        XCTAssertEqual(context.viewModel.text, "刚发送的闪念")
+    }
+
+    func testRemoveOrphanedPastedImageDeletesOnlyTracePNGInsideVault() throws {
+        let context = try makeContext()
+        let assetsDir = URL(fileURLWithPath: context.settings.vaultPath)
+            .appendingPathComponent("Daily/assets/2026-11-29", isDirectory: true)
+        try FileManager.default.createDirectory(at: assetsDir, withIntermediateDirectories: true)
+
+        let tracePng = assetsDir.appendingPathComponent("trace-20261129-120000-000.png")
+        let nonTracePng = assetsDir.appendingPathComponent("manual.png")
+        try Data([0x89, 0x50, 0x4E, 0x47]).write(to: tracePng)
+        try Data([0x89, 0x50, 0x4E, 0x47]).write(to: nonTracePng)
+
+        let outsidePng = FileManager.default.temporaryDirectory.appendingPathComponent("trace-outside-\(UUID().uuidString).png")
+        try Data([0x89, 0x50, 0x4E, 0x47]).write(to: outsidePng)
+        defer { try? FileManager.default.removeItem(at: outsidePng) }
+
+        context.controller.removeOrphanedPastedImage(at: nonTracePng.path)
+        context.controller.removeOrphanedPastedImage(at: outsidePng.path)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: nonTracePng.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: outsidePng.path))
+
+        context.controller.removeOrphanedPastedImage(at: tracePng.path)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: tracePng.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: nonTracePng.path))
+
+        try FileManager.default.removeItem(at: nonTracePng)
+        let orphanOnlyDir = URL(fileURLWithPath: context.settings.vaultPath)
+            .appendingPathComponent("Daily/assets/2026-11-30", isDirectory: true)
+        try FileManager.default.createDirectory(at: orphanOnlyDir, withIntermediateDirectories: true)
+        let lonelyPng = orphanOnlyDir.appendingPathComponent("trace-20261130-000000-000.png")
+        try Data([0x89, 0x50, 0x4E, 0x47]).write(to: lonelyPng)
+        context.controller.removeOrphanedPastedImage(at: lonelyPng.path)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: orphanOnlyDir.path))
+    }
+
     private func makeContext() throws -> Context {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

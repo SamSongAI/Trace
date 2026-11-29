@@ -12,6 +12,7 @@ final class CaptureViewModel: ObservableObject {
     @Published var currentDate: Date = Date()
     @Published var isSending: Bool = false
     @Published var lastSavedURL: URL?
+    var lastSentText: String?
 
     init(selectedSection: NoteSection = NoteSection(index: 0, title: NoteSection.defaultTitles[0])) {
         self.selectedSection = selectedSection

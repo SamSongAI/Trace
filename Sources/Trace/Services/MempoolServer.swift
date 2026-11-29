@@ -330,7 +330,8 @@ final class MempoolServer {
             case .invalid:
                 sendErrorJSON("日记目录不存在或无法访问", status: "400 Bad Request", on: connection, headOnly: headOnly)
             case .valid(let targetDir):
-                let snapshot = MempoolSnapshotBuilder.buildSnapshot(in: targetDir, fileManager: fileManager)
+                let theme = settings.mempoolConfigSnapshot().themePreset.rawValue
+                let snapshot = MempoolSnapshotBuilder.buildSnapshot(in: targetDir, theme: theme, fileManager: fileManager)
                 sendJSON(snapshot, status: "200 OK", on: connection, headOnly: headOnly)
             }
 

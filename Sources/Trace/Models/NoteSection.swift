@@ -33,4 +33,17 @@ struct NoteSection: Identifiable, Hashable {
     static func defaultTitle(for index: Int) -> String {
         "分区 \(index + 1)"
     }
+
+    static func gridColumnCount(for count: Int) -> Int {
+        switch count {
+        case ...1:
+            return 1
+        case 2...4:
+            return count
+        case 5, 6, 9:
+            return 3
+        default:
+            return 4
+        }
+    }
 }

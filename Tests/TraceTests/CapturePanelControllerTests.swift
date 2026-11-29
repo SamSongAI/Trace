@@ -30,4 +30,14 @@ final class CapturePanelControllerTests: XCTestCase {
         XCTAssertFalse(behavior.contains(.canJoinAllSpaces),
                        ".canJoinAllSpaces conflicts with .moveToActiveSpace")
     }
+
+    func testSectionGridColumnCountAvoidsOrphanRows() {
+        XCTAssertEqual(NoteSection.gridColumnCount(for: 1), 1)
+        XCTAssertEqual(NoteSection.gridColumnCount(for: 3), 3)
+        XCTAssertEqual(NoteSection.gridColumnCount(for: 4), 4)
+        XCTAssertEqual(NoteSection.gridColumnCount(for: 5), 3)
+        XCTAssertEqual(NoteSection.gridColumnCount(for: 6), 3)
+        XCTAssertEqual(NoteSection.gridColumnCount(for: 8), 4)
+        XCTAssertEqual(NoteSection.gridColumnCount(for: 9), 3)
+    }
 }

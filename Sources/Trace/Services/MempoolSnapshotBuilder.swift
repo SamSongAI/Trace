@@ -36,6 +36,7 @@ struct MempoolBlock: Codable, Equatable {
 struct MempoolSnapshot: Codable, Equatable {
     let sourceDir: String
     let generatedAt: String
+    let theme: String
     let mempool: MempoolBlock
     let blocks: [MempoolBlock]
 }
@@ -70,6 +71,7 @@ enum MempoolSnapshotBuilder {
     static func buildSnapshot(
         in rootDirectory: URL,
         today: Date = Date(),
+        theme: String = "paper",
         fileManager: FileManager = .default
     ) -> MempoolSnapshot {
         let cal = gregorianCalendar
@@ -139,6 +141,7 @@ enum MempoolSnapshotBuilder {
         return MempoolSnapshot(
             sourceDir: root.path,
             generatedAt: generatedAtString(for: today),
+            theme: theme,
             mempool: todayBlock,
             blocks: blocks
         )

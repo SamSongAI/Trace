@@ -11,12 +11,21 @@ struct CaptureTextEditor: NSViewRepresentable {
         let editorFont: NSFont
     }
 
+    private static let editorLineSpacing: CGFloat = 4.5
+
     @Binding var text: String
     @Binding var isFocused: Bool
     @Environment(\.isEnabled) private var isEnabled
     let placeholder: String
     let theme: Theme
     let onPasteImages: (([NSImage]) -> [String])?
+
+    private static func makeEditorParagraphStyle() -> NSParagraphStyle {
+        let style = NSMutableParagraphStyle()
+        style.lineSpacing = editorLineSpacing
+        style.lineBreakMode = .byWordWrapping
+        return style
+    }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(text: $text, isFocused: $isFocused, onPasteImages: onPasteImages)
@@ -48,13 +57,28 @@ struct CaptureTextEditor: NSViewRepresentable {
         textView.textContainer?.lineFragmentPadding = 0
         textView.textContainer?.containerSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
         textView.textContainer?.widthTracksTextView = true
+        let paragraphStyle = Self.makeEditorParagraphStyle()
+        textView.defaultParagraphStyle = paragraphStyle
+        textView.typingAttributes = [
+            .font: theme.editorFont,
+            .foregroundColor: theme.textColor,
+            .paragraphStyle: paragraphStyle
+        ]
         textView.font = theme.editorFont
         textView.textColor = theme.textColor
         textView.insertionPointColor = theme.insertionPointColor
         textView.placeholder = placeholder
         textView.placeholderColor = theme.placeholderColor
         textView.placeholderFont = theme.editorFont
+        textView.placeholderLineSpacing = Self.editorLineSpacing
         textView.string = text
+        if let textStorage = textView.textStorage, textStorage.length > 0 {
+            textStorage.addAttributes([
+                .font: theme.editorFont,
+                .foregroundColor: theme.textColor,
+                .paragraphStyle: paragraphStyle
+            ], range: NSRange(location: 0, length: textStorage.length))
+        }
         textView.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
         textView.onPasteImages = { images, textView in
             context.coordinator.handlePastedImages(images, in: textView)
@@ -76,11 +100,26 @@ struct CaptureTextEditor: NSViewRepresentable {
         if textView.placeholder != placeholder {
             textView.placeholder = placeholder
         }
+        let paragraphStyle = Self.makeEditorParagraphStyle()
+        textView.defaultParagraphStyle = paragraphStyle
+        textView.typingAttributes = [
+            .font: theme.editorFont,
+            .foregroundColor: theme.textColor,
+            .paragraphStyle: paragraphStyle
+        ]
         textView.placeholderColor = theme.placeholderColor
         textView.textColor = theme.textColor
         textView.insertionPointColor = theme.insertionPointColor
         textView.font = theme.editorFont
         textView.placeholderFont = theme.editorFont
+        textView.placeholderLineSpacing = Self.editorLineSpacing
+        if !textView.isComposingMarkedText, let textStorage = textView.textStorage, textStorage.length > 0 {
+            textStorage.addAttributes([
+                .font: theme.editorFont,
+                .foregroundColor: theme.textColor,
+                .paragraphStyle: paragraphStyle
+            ], range: NSRange(location: 0, length: textStorage.length))
+        }
 
         if isFocused,
            nsView.window?.firstResponder !== textView,
@@ -201,6 +240,18 @@ struct CaptureTextEditor: NSViewRepresentable {
 
             isApplyingExternalText = true
             textView.string = updatedText
+            if textLength > 0, let textStorage = textView.textStorage {
+                var attrs: [NSAttributedString.Key: Any] = [
+                    .paragraphStyle: textView.defaultParagraphStyle ?? NSParagraphStyle.default
+                ]
+                if let font = textView.font {
+                    attrs[.font] = font
+                }
+                if let color = textView.textColor {
+                    attrs[.foregroundColor] = color
+                }
+                textStorage.addAttributes(attrs, range: NSRange(location: 0, length: textLength))
+            }
             // External changes restore a draft or clear a saved note.
             // Native typing already matches the binding and never enters this path.
             textView.setSelectedRange(NSRange(location: textLength, length: 0))
@@ -220,6 +271,10 @@ private final class PlaceholderTextView: NSTextView {
     }
 
     var placeholderFont: NSFont = NSFont.systemFont(ofSize: 15) {
+        didSet { needsDisplay = true }
+    }
+
+    var placeholderLineSpacing: CGFloat = 0 {
         didSet { needsDisplay = true }
     }
 
@@ -301,6 +356,7 @@ private final class PlaceholderTextView: NSTextView {
         )
 
         let paragraphStyle = NSMutableParagraphStyle()
+        paragraphStyle.lineSpacing = placeholderLineSpacing
         paragraphStyle.lineBreakMode = .byWordWrapping
 
         let attributes: [NSAttributedString.Key: Any] = [

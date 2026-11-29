@@ -81,6 +81,7 @@ final class AppSettings: ObservableObject {
     private let storagePathLock = NSLock()
     private var _lockedVaultPath: String
     private var _lockedDailyFolderName: String
+    private var _lockedThemePreset: AppThemePreset
     private var isSyncingLaunchAtLogin = false
 
     @Published var vaultPath: String {
@@ -142,6 +143,9 @@ final class AppSettings: ObservableObject {
 
     @Published var appThemePreset: AppThemePreset {
         didSet {
+            storagePathLock.lock()
+            _lockedThemePreset = appThemePreset
+            storagePathLock.unlock()
             defaults.set(appThemePreset.rawValue, forKey: SettingKeys.appThemePreset)
         }
     }
@@ -196,8 +200,16 @@ final class AppSettings: ObservableObject {
 
         let initialVaultPath = defaults.string(forKey: SettingKeys.vaultPath) ?? ""
         let initialDailyFolderName = defaults.object(forKey: SettingKeys.dailyFolderName) as? String ?? "Daily"
+        let initialThemePreset: AppThemePreset = {
+            if let storedThemeRawValue = defaults.string(forKey: SettingKeys.appThemePreset),
+               let storedThemePreset = AppThemePreset(rawValue: storedThemeRawValue) {
+                return storedThemePreset
+            }
+            return .defaultValue
+        }()
         _lockedVaultPath = initialVaultPath
         _lockedDailyFolderName = initialDailyFolderName
+        _lockedThemePreset = initialThemePreset
 
         vaultPath = initialVaultPath
         dailyFolderName = initialDailyFolderName
@@ -268,9 +280,14 @@ final class AppSettings: ObservableObject {
 
     /// Thread-safe read of storage path settings for background services such as MempoolServer.
     func storagePathSnapshot() -> (vaultPath: String, dailyFolderName: String) {
+        let config = mempoolConfigSnapshot()
+        return (config.vaultPath, config.dailyFolderName)
+    }
+
+    func mempoolConfigSnapshot() -> (vaultPath: String, dailyFolderName: String, themePreset: AppThemePreset) {
         storagePathLock.lock()
         defer { storagePathLock.unlock() }
-        return (_lockedVaultPath, _lockedDailyFolderName)
+        return (_lockedVaultPath, _lockedDailyFolderName, _lockedThemePreset)
     }
 
     var appTheme: TraceTheme {

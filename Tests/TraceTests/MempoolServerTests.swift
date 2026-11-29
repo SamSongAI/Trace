@@ -76,7 +76,9 @@ final class MempoolServerTests: XCTestCase {
 
         let (mempoolData, mempoolResp) = try fetch(hostRoot.appendingPathComponent("api/mempool"))
         XCTAssertEqual(mempoolResp.statusCode, 200)
-        XCTAssertTrue(String(data: mempoolData, encoding: .utf8)?.contains("内置只读服务器测试") == true)
+        let mempoolJSON = String(data: mempoolData, encoding: .utf8) ?? ""
+        XCTAssertTrue(mempoolJSON.contains("内置只读服务器测试"))
+        XCTAssertTrue(mempoolJSON.contains("\"theme\":\"dark\""))
 
         var assetComps = URLComponents(url: hostRoot.appendingPathComponent("api/asset"), resolvingAgainstBaseURL: false)!
         assetComps.queryItems = [

@@ -188,6 +188,11 @@ customize_dmg_window() {
   local volume_name
   volume_name="$(basename "${mount_point}")"
 
+  if [[ "${SKIP_DMG_FINDER_LAYOUT:-0}" == "1" ]]; then
+    log "SKIP_DMG_FINDER_LAYOUT=1; skipping Finder layout customization."
+    return 0
+  fi
+
   if ! command -v osascript >/dev/null 2>&1; then
     log "osascript unavailable; skipping Finder layout customization."
     return 0
@@ -197,7 +202,7 @@ customize_dmg_window() {
     SetFile -a C "${mount_point}" 2>/dev/null || true
   fi
 
-  osascript <<EOF
+  if ! osascript <<EOF
 tell application "Finder"
   tell disk "${volume_name}"
     open
@@ -220,6 +225,9 @@ tell application "Finder"
   end tell
 end tell
 EOF
+  then
+    log "Finder layout customization skipped (AppleEvent unavailable)."
+  fi
 
   if command -v bless >/dev/null 2>&1; then
     bless --folder "${mount_point}" --openfolder "${mount_point}" >/dev/null 2>&1 || true

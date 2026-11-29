@@ -50,18 +50,159 @@
       --cube-live-front: #EFF4F1;
       --cube-live-top: #E2ECE7;
       --cube-live-side: #D5E2DC;
+      --cube-live-selected-top: #3C7263;
+      --cube-live-selected-side: #204238;
       --cube-sealed-front: #FFFCF7;
       --cube-sealed-top: #EFECE5;
       --cube-sealed-side: #E2DDD2;
       --cube-selected-front: #191919;
       --cube-selected-top: #2E2C29;
       --cube-selected-side: #0E0E0E;
+      --cube-edge: rgba(25, 25, 25, 0.14);
+      --cube-border: rgba(25, 25, 25, 0.18);
       --ink-on-dark: #F0EFED;
+      --ink-on-accent: #FFFCF7;
+      --sub-on-accent: rgba(255, 252, 247, 0.84);
+      --tag-bg: rgba(47, 93, 80, 0.09);
 
       --scrollbar-thumb: #68635D;
       --scrollbar-track: #ECE8DF;
 
       --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    [data-trace-theme="dune"] {
+      --db-cream: #F0EEE6;
+      --db-cream-dark: #E6E1D5;
+      --db-sand: #D8CFC0;
+      --db-white: #FFFBF3;
+      --db-ink: #2F2D29;
+      --db-charcoal: #5D5952;
+      --db-warm-gray: #757068;
+
+      --db-terracotta: #B85F3F;
+      --db-terracotta-text: #994A2E;
+      --db-accent-dark: #9B4B2E;
+      --db-accent-light: #D97757;
+      --db-accent-hover: #A65234;
+      --db-accent-pressed: #8A4127;
+      --db-accent-rgb: 184, 95, 63;
+
+      --bg-bar: #F5F2EA;
+      --cube-live-front: #FAF1EC;
+      --cube-live-top: #F2E3DA;
+      --cube-live-side: #E8D2C5;
+      --cube-live-selected-top: #CE7352;
+      --cube-live-selected-side: #93462B;
+      --cube-sealed-front: #FFFBF3;
+      --cube-sealed-top: #EDE7DA;
+      --cube-sealed-side: #DED6C8;
+      --cube-selected-front: #2F2D29;
+      --cube-selected-top: #44413B;
+      --cube-selected-side: #1F1D1A;
+      --ink-on-dark: #FFFBF3;
+      --ink-on-accent: #FFFBF3;
+      --sub-on-accent: rgba(255, 251, 243, 0.86);
+      --tag-bg: rgba(184, 95, 63, 0.1);
+      --scrollbar-thumb: #87837B;
+      --scrollbar-track: #E6E1D5;
+    }
+
+    [data-trace-theme="light"] {
+      --db-cream: #F4F3F8;
+      --db-cream-dark: #EAE7F2;
+      --db-sand: #D9D3E8;
+      --db-white: #FFFFFF;
+      --db-ink: #1D1A26;
+      --db-charcoal: #5C546E;
+      --db-warm-gray: #6F6684;
+
+      --db-terracotta: #6C31E3;
+      --db-terracotta-text: #5924C7;
+      --db-accent-dark: #5220B8;
+      --db-accent-light: #8F62F2;
+      --db-accent-hover: #5E28CC;
+      --db-accent-pressed: #4A1DA8;
+      --db-accent-rgb: 108, 49, 227;
+
+      --bg-bar: #F8F7FC;
+      --cube-live-front: #F3EFFD;
+      --cube-live-top: #E6DFFA;
+      --cube-live-side: #D8CEF5;
+      --cube-live-selected-top: #8652EC;
+      --cube-live-selected-side: #5121B3;
+      --cube-sealed-front: #FFFFFF;
+      --cube-sealed-top: #EFECE7;
+      --cube-sealed-side: #DFDBE8;
+      --cube-selected-front: #1D1A26;
+      --cube-selected-top: #342F42;
+      --cube-selected-side: #110F18;
+      --ink-on-dark: #FFFFFF;
+      --ink-on-accent: #FFFFFF;
+      --sub-on-accent: rgba(255, 255, 255, 0.86);
+      --tag-bg: rgba(108, 49, 227, 0.09);
+      --scrollbar-thumb: #877E99;
+      --scrollbar-track: #EAE7F2;
+    }
+
+    [data-trace-theme="dark"] {
+      color-scheme: dark;
+      --db-cream: #101010;
+      --db-cream-dark: #1E1E1E;
+      --db-sand: #2E2E2E;
+      --db-white: #181818;
+      --db-ink: #F5F5F5;
+      --db-charcoal: #CFCFCF;
+      --db-warm-gray: #9A9A9A;
+
+      --db-terracotta: #5E9E8B;
+      --db-terracotta-text: #86C7B3;
+      --db-accent-dark: #47806F;
+      --db-accent-light: #78B8A5;
+      --db-accent-hover: #6CAE9B;
+      --db-accent-pressed: #4F8D7B;
+      --db-accent-rgb: 94, 158, 139;
+      --db-shadow-rgb: 0, 0, 0;
+      --db-glow-rgb: 255, 255, 255;
+
+      --bg-bar: #141414;
+      --cube-live-front: #1B2723;
+      --cube-live-top: #22322D;
+      --cube-live-side: #16201D;
+      --cube-live-selected-top: #72B29E;
+      --cube-live-selected-side: #417364;
+      --cube-sealed-front: #1D1D1D;
+      --cube-sealed-top: #262626;
+      --cube-sealed-side: #151515;
+      --cube-selected-front: #EDEDED;
+      --cube-selected-top: #D6D6D6;
+      --cube-selected-side: #B8B8B8;
+      --cube-edge: rgba(255, 255, 255, 0.12);
+      --cube-border: rgba(255, 255, 255, 0.16);
+      --ink-on-dark: #101010;
+      --ink-on-accent: #0F1714;
+      --sub-on-accent: rgba(15, 23, 20, 0.78);
+      --tag-bg: rgba(94, 158, 139, 0.18);
+      --scrollbar-thumb: #555555;
+      --scrollbar-track: #1C1C1C;
+    }
+
+    [data-trace-theme="dark"] .db-surface--raised,
+    [data-trace-theme="dark"] .db-btn--secondary {
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      text-shadow: none;
+    }
+
+    [data-trace-theme="dark"] .db-search .db-input,
+    [data-trace-theme="dark"] .db-select__input {
+      background-color: var(--db-white);
+      color: var(--db-ink);
+      border-color: var(--db-sand);
+      box-shadow: none;
+    }
+
+    [data-trace-theme="dark"] .db-search::after {
+      opacity: 0;
     }
 
     * {
@@ -214,10 +355,13 @@
     }
 
     .topbar-controls .db-search .db-input {
+      -webkit-appearance: none;
+      appearance: none;
       padding-top: 6px;
       padding-bottom: 6px;
       font-size: var(--text-sm);
       background-color: var(--db-white);
+      color: var(--db-ink);
       min-height: 36px;
     }
 
@@ -352,8 +496,8 @@
       height: 12px;
       transform: skewX(45deg);
       background-color: var(--cube-top);
-      border-top: 1px solid rgba(25, 25, 25, 0.14);
-      border-left: 1px solid rgba(25, 25, 25, 0.1);
+      border-top: 1px solid var(--cube-edge);
+      border-left: 1px solid var(--cube-edge);
     }
 
     .cube-side {
@@ -364,8 +508,8 @@
       height: 100%;
       transform: skewY(45deg);
       background-color: var(--cube-side);
-      border-left: 1px solid rgba(25, 25, 25, 0.14);
-      border-top: 1px solid rgba(25, 25, 25, 0.08);
+      border-left: 1px solid var(--cube-edge);
+      border-top: 1px solid var(--cube-edge);
     }
 
     .cube-front {
@@ -373,7 +517,7 @@
       width: 100%;
       height: 100%;
       background-color: var(--cube-front);
-      border: 1px solid rgba(25, 25, 25, 0.18);
+      border: 1px solid var(--cube-border);
       border-radius: 2px;
       padding: 12px 10px;
       display: flex;
@@ -439,15 +583,15 @@
 
     .block-slot.selected .cube-3d.live-cube {
       --cube-front: var(--db-terracotta);
-      --cube-top: #3C7263;
-      --cube-side: #204238;
-      color: var(--db-white);
+      --cube-top: var(--cube-live-selected-top);
+      --cube-side: var(--cube-live-selected-side);
+      color: var(--ink-on-accent);
     }
 
     .block-slot.selected .cube-3d.live-cube .cube-front {
       border-style: solid;
       border-color: var(--db-terracotta);
-      box-shadow: 0 10px 22px rgba(47, 93, 80, 0.28);
+      box-shadow: 0 10px 22px rgba(var(--db-accent-rgb), 0.28);
     }
 
     .cube-hero-count {
@@ -467,7 +611,7 @@
     }
 
     .block-slot.selected .cube-sub-text {
-      color: rgba(255, 252, 247, 0.84);
+      color: var(--sub-on-accent);
     }
 
     /* Stage 2: Content-First Reading Sheet (immediately visible above the fold) */
@@ -588,7 +732,7 @@
     }
 
     .ledger-body {
-      max-width: 65ch;
+      max-width: min(76ch, 100%);
       font-size: var(--text-body);
       line-height: 1.75;
       color: var(--db-ink);
@@ -622,6 +766,48 @@
       border-radius: var(--db-radius-2);
       border: 1px solid var(--db-sand);
       cursor: zoom-in;
+    }
+
+    .ledger-link {
+      color: var(--db-terracotta-text);
+      text-decoration: underline;
+      text-decoration-color: rgba(var(--db-accent-rgb), 0.4);
+      text-underline-offset: 2px;
+      word-break: break-all;
+    }
+
+    .ledger-link:hover {
+      text-decoration-color: var(--db-terracotta-text);
+    }
+
+    .ledger-tag {
+      display: inline-block;
+      padding: 0 6px;
+      border-radius: 4px;
+      background-color: var(--tag-bg);
+      color: var(--db-terracotta-text);
+      font-size: 0.92em;
+      font-weight: 500;
+    }
+
+    .lightbox-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background-color: rgba(16, 16, 16, 0.78);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 28px;
+      cursor: zoom-out;
+    }
+
+    .lightbox-backdrop img {
+      max-width: min(92vw, 1280px);
+      max-height: 90vh;
+      border-radius: var(--db-radius-2);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+      background-color: var(--db-white);
     }
 
     /* Search Drawer */
@@ -818,6 +1004,10 @@
     </article>
   </main>
 
+  <div class="lightbox-backdrop" id="imageLightbox" hidden role="dialog" aria-modal="true" aria-label="图片预览">
+    <img id="lightboxImg" alt="图片大图预览" />
+  </div>
+
   <script>
     const state = {
       sources: [],
@@ -942,6 +1132,63 @@
       }
     }
 
+    function appendRichPlainText(container, chunk) {
+      const tokenRe = /(https?:\/\/[^\s<>()]+)|(^|[\s\u3000])(#[^\s#`.,;:!?，。、；！？()（）[\]{}]+)/g;
+      const trailingPunctRe = /[.,;:!?，。、；！？)\]}>"'》」】]+$/;
+      let lastIndex = 0;
+      let match;
+
+      while ((match = tokenRe.exec(chunk)) !== null) {
+        if (match.index > lastIndex) {
+          container.appendChild(document.createTextNode(chunk.slice(lastIndex, match.index)));
+        }
+
+        if (match[1]) {
+          let urlText = match[1];
+          let suffix = '';
+          const pMatch = urlText.match(trailingPunctRe);
+          if (pMatch) {
+            suffix = pMatch[0];
+            urlText = urlText.slice(0, urlText.length - suffix.length);
+          }
+
+          let validHref = null;
+          try {
+            const parsed = new URL(urlText);
+            if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+              validHref = parsed.href;
+            }
+          } catch (_) {
+            validHref = null;
+          }
+
+          if (validHref) {
+            const link = el('a', 'ledger-link', urlText);
+            link.href = validHref;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            container.appendChild(link);
+            if (suffix) {
+              container.appendChild(document.createTextNode(suffix));
+            }
+          } else {
+            container.appendChild(document.createTextNode(match[1]));
+          }
+        } else {
+          if (match[2]) {
+            container.appendChild(document.createTextNode(match[2]));
+          }
+          container.appendChild(el('span', 'ledger-tag', match[3]));
+        }
+
+        lastIndex = tokenRe.lastIndex;
+      }
+
+      if (lastIndex < chunk.length) {
+        container.appendChild(document.createTextNode(chunk.slice(lastIndex)));
+      }
+    }
+
     function renderFormattedBody(text) {
       const container = el('div', 'ledger-body');
       const fenceRe = /```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g;
@@ -949,7 +1196,7 @@
       let match;
       while ((match = fenceRe.exec(text)) !== null) {
         if (match.index > lastIndex) {
-          container.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+          appendRichPlainText(container, text.slice(lastIndex, match.index));
         }
         const pre = el('pre', 'ledger-code');
         const code = document.createElement('code');
@@ -959,7 +1206,7 @@
         lastIndex = fenceRe.lastIndex;
       }
       if (lastIndex < text.length) {
-        container.appendChild(document.createTextNode(text.slice(lastIndex)));
+        appendRichPlainText(container, text.slice(lastIndex));
       }
       return container;
     }
@@ -1037,7 +1284,7 @@
             img.alt = '笔记附件图片';
             img.loading = 'lazy';
             img.src = `/api/asset?dir=${encodeURIComponent(state.snapshot.sourceDir)}&note=${encodeURIComponent(blk.relativePath)}&src=${encodeURIComponent(src)}`;
-            img.addEventListener('click', () => window.open(img.src, '_blank', 'noopener'));
+            img.addEventListener('click', () => openLightbox(img.src));
             imgs.appendChild(img);
           }
           content.appendChild(imgs);
@@ -1145,8 +1392,23 @@
       const res = await fetch(url);
       if (!res.ok) return;
       state.snapshot = await res.json();
+      document.documentElement.dataset.traceTheme = state.snapshot.theme || 'paper';
       document.getElementById('syncStatus').textContent = `本机只读 · ${state.snapshot.generatedAt.slice(11)}`;
       renderAll();
+    }
+
+    function openLightbox(src) {
+      const box = document.getElementById('imageLightbox');
+      const img = document.getElementById('lightboxImg');
+      img.src = src;
+      box.hidden = false;
+    }
+
+    function closeLightbox() {
+      const box = document.getElementById('imageLightbox');
+      const img = document.getElementById('lightboxImg');
+      box.hidden = true;
+      img.removeAttribute('src');
     }
 
     function stepSelectedBlock(delta) {
@@ -1188,8 +1450,16 @@
 
     document.getElementById('clearSearchBtn').addEventListener('click', clearSearch);
     document.getElementById('closeSearchBtn').addEventListener('click', clearSearch);
+    document.getElementById('imageLightbox').addEventListener('click', closeLightbox);
 
     document.addEventListener('keydown', (e) => {
+      const lightbox = document.getElementById('imageLightbox');
+      if (e.key === 'Escape' && !lightbox.hidden) {
+        e.preventDefault();
+        closeLightbox();
+        return;
+      }
+
       const tag = document.activeElement ? document.activeElement.tagName : '';
       const isEditing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 

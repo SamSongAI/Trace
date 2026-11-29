@@ -104,7 +104,34 @@ struct SettingsView: View {
     // MARK: - Tab 1: Storage
 
     private var storageTabContent: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        let shortcutLabel = KeyboardShortcut(
+            keyCode: settings.hotKeyCode,
+            modifiers: settings.hotKeyModifiers
+        ).displayLabel
+
+        return VStack(alignment: .leading, spacing: 18) {
+            if !settings.hasValidVaultPath {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(theme.accentStrong)
+                        .padding(.top, 1)
+                    Text("首次使用：先选择你的本地笔记库文件夹，配置完成后按 \(shortcutLabel) 即可随时记录。")
+                        .font(.system(size: 12))
+                        .foregroundStyle(theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(theme.surface)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(theme.border, lineWidth: 1)
+                )
+            }
+
             sectionCard(title: "笔记库位置") {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 8) {
@@ -339,10 +366,10 @@ struct SettingsView: View {
     }
 
     private var sectionBarMiniaturePreview: some View {
-        let columnCount = max(1, Int(ceil(Double(settings.sections.count) / 3.0)))
+        let columnCount = NoteSection.gridColumnCount(for: settings.sections.count)
         let cols = Array(
             repeating: GridItem(.flexible(), spacing: 6),
-            count: min(settings.sections.count, columnCount)
+            count: columnCount
         )
         let activeIndex = settings.lastUsedSectionIndex
 

@@ -1,14 +1,6 @@
 import AppKit
 import SwiftUI
 
-private struct SectionGridWidthPreferenceKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
-    }
-}
-
 /// Keyboard-first quick capture panel with bottom quick-section pills (⌘1–⌘9) and ⌘↵ save.
 struct CaptureView: View {
     @ObservedObject var viewModel: CaptureViewModel
@@ -17,13 +9,11 @@ struct CaptureView: View {
     let onOpenMempool: () -> Void
     let onOpenSettings: () -> Void
     let onPasteImages: (([NSImage]) -> [String])?
+    var onRemoveImage: ((String) -> Void)? = nil
 
     @State private var inputFocused = false
-    @State private var sectionGridWidth: CGFloat = 0
 
     private let sectionGridSpacing: CGFloat = 6
-    private let minimumSectionButtonWidth: CGFloat = 88
-    private let maximumSectionRows = 3
 
     private var theme: TraceTheme.CapturePalette { settings.appTheme.capture }
 
@@ -186,9 +176,6 @@ struct CaptureView: View {
                 .padding(.vertical, 8)
                 .background(theme.chromeBackground)
         }
-        .onPreferenceChange(SectionGridWidthPreferenceKey.self) { width in
-            sectionGridWidth = width
-        }
         .disabled(viewModel.isSending)
     }
 
@@ -223,32 +210,14 @@ struct CaptureView: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        .background(
-            GeometryReader { proxy in
-                Color.clear.preference(key: SectionGridWidthPreferenceKey.self, value: proxy.size.width)
-            }
-        )
     }
 
     private var sectionGridColumns: [GridItem] {
-        let columnCount = sectionColumnCount(for: sectionGridWidth, itemCount: settings.sections.count)
+        let columnCount = NoteSection.gridColumnCount(for: settings.sections.count)
         return Array(
             repeating: GridItem(.flexible(), spacing: sectionGridSpacing, alignment: .top),
             count: columnCount
         )
-    }
-
-    private func sectionColumnCount(for width: CGFloat, itemCount: Int) -> Int {
-        guard itemCount > 0 else { return 1 }
-
-        let minimumColumnsForThreeRows = Int(ceil(Double(itemCount) / Double(maximumSectionRows)))
-        guard width > 0 else { return min(itemCount, max(1, minimumColumnsForThreeRows)) }
-
-        let widthBasedColumns = max(
-            1,
-            Int((width + sectionGridSpacing) / (minimumSectionButtonWidth + sectionGridSpacing))
-        )
-        return min(itemCount, max(minimumColumnsForThreeRows, widthBasedColumns))
     }
 
     private var thumbnailStrip: some View {
@@ -296,14 +265,17 @@ struct CaptureView: View {
     }
 
     private func removeThumbnail(at index: Int) {
-        guard viewModel.pastedImagePaths.indices.contains(index) else { return }
-        let markdown = viewModel.pastedImageMarkdowns[index]
-        viewModel.pastedImagePaths.remove(at: index)
-        viewModel.pastedImageMarkdowns.remove(at: index)
+        guard viewModel.pastedImagePaths.indices.contains(index),
+              viewModel.pastedImageMarkdowns.indices.contains(index) else { return }
+        let removedPath = viewModel.pastedImagePaths.remove(at: index)
+        let markdown = viewModel.pastedImageMarkdowns.remove(at: index)
         if !markdown.isEmpty {
             viewModel.text = viewModel.text
                 .replacingOccurrences(of: markdown + "\n", with: "")
                 .replacingOccurrences(of: markdown, with: "")
+        }
+        if !viewModel.pastedImagePaths.contains(removedPath) {
+            onRemoveImage?(removedPath)
         }
     }
 }

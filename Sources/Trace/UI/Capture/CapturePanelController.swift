@@ -134,6 +134,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             onOpenSettings: { NotificationCenter.default.post(name: .traceOpenSettings, object: nil) },
             onPasteImages: { [weak self] images in
                 self?.markdownForPastedImages(images) ?? []
+            },
+            onRemoveImage: { [weak self] path in
+                self?.removeOrphanedPastedImage(at: path)
             }
         )
 
@@ -195,6 +198,12 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             if (event.keyCode == UInt16(kVK_Return) || event.keyCode == UInt16(kVK_ANSI_KeypadEnter)), flags == .command {
                 saveCurrentNote()
                 return nil
+            }
+            if event.keyCode == UInt16(kVK_UpArrow), flags.isEmpty {
+                if let editor = panel.firstResponder as? NSTextView, editor.hasMarkedText() { return event }
+                if recallLastSentTextIfEmpty() {
+                    return nil
+                }
             }
             return event
         }
@@ -329,6 +338,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             let activeSection = settings.section(at: viewModel.selectedSection.index) ?? settings.sections.first
             try writer.saveCapture(text: trimmedText, to: activeSection, now: savedAt)
             viewModel.lastSavedURL = destination
+            viewModel.lastSentText = trimmedText
 
             // Clear only the text that was just written. Feedback must not clear a later draft.
             viewModel.resetInput()
@@ -347,6 +357,52 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         } catch {
             viewModel.isSending = false
             showError(error.localizedDescription)
+        }
+    }
+
+    @discardableResult
+    func recallLastSentTextIfEmpty() -> Bool {
+        guard !viewModel.isSending,
+              viewModel.text.isEmpty,
+              let previous = viewModel.lastSentText,
+              !previous.isEmpty else {
+            return false
+        }
+        viewModel.text = previous
+        viewModel.showToast("已回填上一条记录")
+        NotificationCenter.default.post(name: .traceFocusInput, object: nil)
+        return true
+    }
+
+    func removeOrphanedPastedImage(at path: String, fileManager: FileManager = .default) {
+        let trimmedVault = settings.vaultPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedVault.isEmpty, settings.hasValidVaultPath else { return }
+
+        let vaultURL = URL(fileURLWithPath: trimmedVault, isDirectory: true)
+            .standardizedFileURL.resolvingSymlinksInPath()
+        let fileURL = URL(fileURLWithPath: path, isDirectory: false)
+            .standardizedFileURL.resolvingSymlinksInPath()
+
+        guard fileURL.isInside(vaultURL),
+              fileURL.path != vaultURL.path,
+              fileURL.pathExtension.lowercased() == "png",
+              fileURL.lastPathComponent.hasPrefix("trace-") else {
+            return
+        }
+
+        var isDir: ObjCBool = false
+        guard fileManager.fileExists(atPath: fileURL.path, isDirectory: &isDir),
+              !isDir.boolValue else {
+            return
+        }
+
+        try? fileManager.removeItem(at: fileURL)
+
+        let parent = fileURL.deletingLastPathComponent().standardizedFileURL.resolvingSymlinksInPath()
+        if parent.isInside(vaultURL),
+           parent.path != vaultURL.path,
+           (try? fileManager.contentsOfDirectory(atPath: parent.path).isEmpty) == true {
+            try? fileManager.removeItem(at: parent)
         }
     }
 
