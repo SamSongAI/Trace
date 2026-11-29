@@ -159,9 +159,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.$appThemePreset
             .receive(on: RunLoop.main)
             .sink { [weak self] preset in
-                self?.settingsWindowController?.window?.appearance = NSAppearance(
-                    named: preset == .dark ? .darkAqua : .aqua
-                )
+                guard let self, let window = self.settingsWindowController?.window else { return }
+                window.appearance = NSAppearance(named: preset == .dark ? .darkAqua : .aqua)
+                window.backgroundColor = self.settingsWindowBackgroundColor(for: preset)
             }
             .store(in: &cancellables)
     }
@@ -224,19 +224,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             let window = NSWindow(contentViewController: NSHostingController(rootView: rootView))
             window.title = "Trace 设置"
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-            window.setContentSize(NSSize(width: 520, height: 680))
-            window.minSize = NSSize(width: 460, height: 480)
+            window.setContentSize(NSSize(width: 560, height: 640))
+            window.minSize = NSSize(width: 480, height: 500)
             window.isReleasedWhenClosed = false
             window.center()
             settingsWindowController = NSWindowController(window: window)
         }
+        let preset = settings.appThemePreset
         settingsWindowController?.window?.appearance = NSAppearance(
-            named: settings.appThemePreset == .dark ? .darkAqua : .aqua
+            named: preset == .dark ? .darkAqua : .aqua
         )
+        settingsWindowController?.window?.backgroundColor = settingsWindowBackgroundColor(for: preset)
         NSApp.activate(ignoringOtherApps: true)
         settingsWindowController?.showWindow(nil)
         settingsWindowController?.window?.makeKeyAndOrderFront(nil)
+    }
+
+    private func settingsWindowBackgroundColor(for preset: AppThemePreset) -> NSColor {
+        NSColor(preset.theme.capture.chromeBackground)
     }
 
     private func applyCaptureShortcut(_ shortcut: KeyboardShortcut) -> Bool {
