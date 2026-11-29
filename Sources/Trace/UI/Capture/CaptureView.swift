@@ -14,6 +14,7 @@ struct CaptureView: View {
     @ObservedObject var viewModel: CaptureViewModel
     @ObservedObject var settings: AppSettings
     let onClose: () -> Void
+    let onOpenMempool: () -> Void
     let onOpenSettings: () -> Void
     let onPasteImages: (([NSImage]) -> [String])?
 
@@ -118,6 +119,16 @@ struct CaptureView: View {
                 .lineLimit(1)
 
             Spacer()
+
+            Button(action: onOpenMempool) {
+                Image(systemName: "square.stack.3d.up")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(theme.iconMuted)
+                    .frame(width: 24, height: 24)
+            }
+            .buttonStyle(.plain)
+            .help("打开时间链（⌘O）")
+            .accessibilityLabel("打开时间链")
 
             Button {
                 viewModel.pinned.toggle()

@@ -124,6 +124,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             viewModel: viewModel,
             settings: settings,
             onClose: { [weak self] in self?.hide() },
+            onOpenMempool: { NotificationCenter.default.post(name: .traceOpenMempool, object: nil) },
             onOpenSettings: { NotificationCenter.default.post(name: .traceOpenSettings, object: nil) },
             onPasteImages: { [weak self] images in
                 self?.markdownForPastedImages(images) ?? []
@@ -157,6 +158,10 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             }
 
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            if flags == .command, event.charactersIgnoringModifiers?.lowercased() == "o" {
+                NotificationCenter.default.post(name: .traceOpenMempool, object: nil)
+                return nil
+            }
             if flags == .command, event.charactersIgnoringModifiers?.lowercased() == "p" {
                 viewModel.pinned.toggle()
                 return nil

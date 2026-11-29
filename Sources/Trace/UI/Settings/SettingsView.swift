@@ -273,7 +273,7 @@ struct SettingsView: View {
                         .foregroundStyle(theme.accentStrong)
                 }
 
-                Text("面板内快捷键：⌘↵ 保存 · ⌘1–⌘9 切换分区 · ⌘P 固定面板 · ⌘, 打开设置 · Esc 收起（保留草稿）")
+                Text("面板内快捷键：⌘↵ 保存 · ⌘1–⌘9 切换分区 · ⌘O 时间链 · ⌘P 固定面板 · ⌘, 打开设置 · Esc 收起（保留草稿）")
                     .font(.system(size: 11))
                     .foregroundStyle(theme.caption)
 
