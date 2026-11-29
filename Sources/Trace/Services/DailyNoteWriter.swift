@@ -10,14 +10,12 @@ enum DailyNoteWriterError: LocalizedError, Equatable {
     case invalidVaultPath
     case invalidTargetFolderPath
     case unclosedCodeFence
-    case fileChangedConcurrently
 
     var errorDescription: String? {
         switch self {
         case .invalidVaultPath: return L10n.vaultNotConfigured
         case .invalidTargetFolderPath: return L10n.invalidTargetFolder
         case .unclosedCodeFence: return "文档末尾的代码块尚未关闭，请先在 Markdown 文件中补全后再保存。"
-        case .fileChangedConcurrently: return "源文件已被外部修改，草稿已保留，请重试保存。"
         }
     }
 }
@@ -39,11 +37,22 @@ final class DailyNoteWriter {
         let target = try dailyNoteFileURL(for: now)
         try fileManager.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
 
-        let expectedExists = fileManager.fileExists(atPath: target.path)
-        let expected = expectedExists ? try String(contentsOf: target, encoding: .utf8) : ""
-        let updated = try Self.appendingRecord(trimmed, to: expected, now: now)
-
-        try saveDocument(updated, at: target, expected: expected, expectedExists: expectedExists)
+        let coordinator = NSFileCoordinator(filePresenter: nil)
+        var coordinationError: NSError?
+        var failure: Error?
+        coordinator.coordinate(writingItemAt: target, options: .forMerging, error: &coordinationError) { coordinatedURL in
+            do {
+                let exists = fileManager.fileExists(atPath: coordinatedURL.path)
+                let expected = exists ? try String(contentsOf: coordinatedURL, encoding: .utf8) : ""
+                let updated = try Self.appendingRecord(trimmed, to: expected, now: now)
+                try updated.write(to: coordinatedURL, atomically: true, encoding: .utf8)
+            } catch {
+                failure = error
+            }
+        }
+        if let error = failure ?? coordinationError {
+            throw error
+        }
     }
 
     func dailyNoteFileURL(for date: Date = Date()) throws -> URL {
@@ -117,29 +126,6 @@ final class DailyNoteWriter {
             .replacingOccurrences(of: "\n", with: newline)
 
         return expected + separator + "## " + formatter.string(from: now) + newline + newline + body + newline
-    }
-
-    private func saveDocument(_ text: String, at url: URL, expected: String, expectedExists: Bool) throws {
-        let coordinator = NSFileCoordinator(filePresenter: nil)
-        var coordinationError: NSError?
-        var failure: Error?
-        coordinator.coordinate(writingItemAt: url, options: .forMerging, error: &coordinationError) { target in
-            do {
-                let exists = fileManager.fileExists(atPath: target.path)
-                guard exists == expectedExists else {
-                    throw DailyNoteWriterError.fileChangedConcurrently
-                }
-                if exists, try String(contentsOf: target, encoding: .utf8) != expected {
-                    throw DailyNoteWriterError.fileChangedConcurrently
-                }
-                try text.write(to: target, atomically: true, encoding: .utf8)
-            } catch {
-                failure = error
-            }
-        }
-        if let error = failure ?? coordinationError {
-            throw error
-        }
     }
 }
 

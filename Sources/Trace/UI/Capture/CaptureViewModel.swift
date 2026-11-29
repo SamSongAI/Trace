@@ -7,6 +7,8 @@ final class CaptureViewModel: ObservableObject {
     @Published var toastMessage: String?
     @Published var pastedImagePaths: [String] = []
     @Published var pastedImageMarkdowns: [String] = []
+    @Published var previewImagePath: String?
+    @Published var currentDate: Date = Date()
     @Published var isSending: Bool = false
     @Published var lastSavedURL: URL?
 
@@ -14,6 +16,7 @@ final class CaptureViewModel: ObservableObject {
         text = ""
         pastedImagePaths = []
         pastedImageMarkdowns = []
+        previewImagePath = nil
     }
 
     func syncThumbnailsWithText(_ newText: String) {

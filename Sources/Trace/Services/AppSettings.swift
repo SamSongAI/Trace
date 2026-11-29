@@ -4,29 +4,6 @@ import Carbon
 import Foundation
 import ServiceManagement
 
-enum AppLanguage: String, CaseIterable, Identifiable {
-    case zh
-    case en
-    case ja
-
-    var id: String { rawValue }
-
-    var displayName: String {
-        switch self {
-        case .zh: return "中文"
-        case .en: return "English"
-        case .ja: return "日本語"
-        }
-    }
-
-    static var systemDefault: AppLanguage {
-        let preferred = Locale.preferredLanguages.first ?? ""
-        if preferred.hasPrefix("zh") { return .zh }
-        if preferred.hasPrefix("ja") { return .ja }
-        return .en
-    }
-}
-
 enum DailyFileDateFormat: String, CaseIterable, Identifiable {
     case isoDate = "yyyy-MM-dd"
     case isoDateWeekday = "yyyy-MM-dd EEEE"
@@ -61,7 +38,6 @@ enum DailyFileDateFormat: String, CaseIterable, Identifiable {
 }
 
 enum SettingKeys {
-    static let language = "trace.language"
     static let vaultPath = "trace.vaultPath"
     static let dailyFolderName = "trace.dailyFolderName"
     static let dailyFileDateFormat = "trace.dailyFileDateFormat"
@@ -114,12 +90,7 @@ final class AppSettings: ObservableObject {
 
     private let defaults: UserDefaults
     private let fileManager: FileManager
-
-    @Published var language: AppLanguage {
-        didSet {
-            defaults.set(language.rawValue, forKey: SettingKeys.language)
-        }
-    }
+    private var isSyncingLaunchAtLogin = false
 
     @Published var vaultPath: String {
         didSet {
@@ -164,8 +135,11 @@ final class AppSettings: ObservableObject {
 
     @Published var launchAtLogin: Bool {
         didSet {
+            guard !isSyncingLaunchAtLogin else { return }
             defaults.set(launchAtLogin, forKey: SettingKeys.launchAtLogin)
-            updateLaunchAtLogin()
+            if canManageSystemLoginItem {
+                updateLaunchAtLogin()
+            }
         }
     }
 
@@ -186,6 +160,10 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    private var canManageSystemLoginItem: Bool {
+        defaults === UserDefaults.standard && Bundle.main.bundleURL.pathExtension == "app"
+    }
+
     init(
         defaults: UserDefaults = .standard,
         legacyDefaults: UserDefaults? = nil,
@@ -199,21 +177,33 @@ final class AppSettings: ObservableObject {
             legacyDefaults: legacyDefaults ?? Self.defaultLegacyDefaults(for: defaults)
         )
 
-        language = AppLanguage(rawValue: defaults.string(forKey: SettingKeys.language) ?? "") ?? .systemDefault
         vaultPath = defaults.string(forKey: SettingKeys.vaultPath) ?? ""
         dailyFolderName = defaults.object(forKey: SettingKeys.dailyFolderName) as? String ?? "Daily"
         dailyFileDateFormat = DailyFileDateFormat.resolved(fromStored: defaults.string(forKey: SettingKeys.dailyFileDateFormat))
         imageAssetsFolderName = defaults.string(forKey: SettingKeys.imageAssetsFolderName) ?? "assets"
+        // Use object(forKey:) because kVK_ANSI_A is 0.
         hotKeyCode = {
-            let value = defaults.integer(forKey: SettingKeys.hotKeyCode)
-            return value == 0 ? Self.defaultGlobalHotKeyCode : UInt32(value)
+            guard defaults.object(forKey: SettingKeys.hotKeyCode) != nil else {
+                return Self.defaultGlobalHotKeyCode
+            }
+            let stored = defaults.integer(forKey: SettingKeys.hotKeyCode)
+            return stored >= 0 ? UInt32(stored) : Self.defaultGlobalHotKeyCode
         }()
         hotKeyModifiers = {
-            let value = defaults.integer(forKey: SettingKeys.hotKeyModifiers)
-            let candidate = value == 0 ? Self.defaultGlobalHotKeyModifiers : UInt32(value)
-            return KeyboardShortcut.sanitizedCarbonModifiers(candidate)
+            guard defaults.object(forKey: SettingKeys.hotKeyModifiers) != nil else {
+                return Self.defaultGlobalHotKeyModifiers
+            }
+            let stored = defaults.integer(forKey: SettingKeys.hotKeyModifiers)
+            let sanitized = stored >= 0 ? KeyboardShortcut.sanitizedCarbonModifiers(UInt32(stored)) : 0
+            return sanitized != 0 ? sanitized : Self.defaultGlobalHotKeyModifiers
         }()
-        launchAtLogin = defaults.bool(forKey: SettingKeys.launchAtLogin)
+        if defaults === UserDefaults.standard && Bundle.main.bundleURL.pathExtension == "app" {
+            let systemEnabled = SMAppService.mainApp.status == .enabled
+            launchAtLogin = systemEnabled
+            defaults.set(systemEnabled, forKey: SettingKeys.launchAtLogin)
+        } else {
+            launchAtLogin = defaults.bool(forKey: SettingKeys.launchAtLogin)
+        }
         let storedThemeRawValue = defaults.string(forKey: SettingKeys.appThemePreset)
         if let storedThemePreset = AppThemePreset.resolved(fromStoredRawValue: storedThemeRawValue) {
             appThemePreset = storedThemePreset
@@ -371,6 +361,13 @@ final class AppSettings: ObservableObject {
             }
         } catch {
             NSLog("Launch at login update failed: \(error.localizedDescription)")
+            let actual = SMAppService.mainApp.status == .enabled
+            if launchAtLogin != actual {
+                isSyncingLaunchAtLogin = true
+                launchAtLogin = actual
+                defaults.set(actual, forKey: SettingKeys.launchAtLogin)
+                isSyncingLaunchAtLogin = false
+            }
         }
     }
 }

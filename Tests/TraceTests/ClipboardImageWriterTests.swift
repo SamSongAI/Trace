@@ -76,6 +76,61 @@ final class ClipboardImageWriterTests: XCTestCase {
         }
     }
 
+    func testRepeatedSameTimestampImagesProduceUniqueFiles() throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let fixedDate = makeDate(year: 2026, month: 3, day: 3, hour: 12, minute: 0)
+        let settings = ClipboardTestSettings(
+            vaultPath: tempDir.path,
+            dailyFolderName: "Daily",
+            imageAssetsFolderName: "assets",
+            hasValidVaultPath: true
+        )
+        let writer = ClipboardImageWriter(settings: settings)
+        let first = try writer.saveFromPasteboardImage(makeTestImage(), now: fixedDate)
+        let second = try writer.saveFromPasteboardImage(makeTestImage(), now: fixedDate)
+
+        XCTAssertFalse(first == second)
+        XCTAssertTrue(second.contains("-2.png)"))
+        let firstPath = tempDir.appendingPathComponent("Daily").appendingPathComponent(extractRelativePath(fromMarkdownImage: first)).path
+        let secondPath = tempDir.appendingPathComponent("Daily").appendingPathComponent(extractRelativePath(fromMarkdownImage: second)).path
+        XCTAssertTrue(FileManager.default.fileExists(atPath: firstPath))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: secondPath))
+    }
+
+    func testSlashDateFormatAndSpacedFolderProduceValidMarkdownPaths() throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let fixedDate = makeDate(year: 2026, month: 3, day: 3, hour: 12, minute: 0)
+        let slashSettings = ClipboardTestSettings(
+            vaultPath: tempDir.path,
+            dailyFolderName: "Daily",
+            dailyFileDateFormat: .slashDate,
+            imageAssetsFolderName: "assets",
+            hasValidVaultPath: true
+        )
+        let slashMarkdown = try ClipboardImageWriter(settings: slashSettings).saveFromPasteboardImage(makeTestImage(), now: fixedDate)
+        XCTAssertTrue(slashMarkdown.hasPrefix("![image](../../assets/"))
+        let slashDailyDir = tempDir.appendingPathComponent("Daily/2026/03", isDirectory: true)
+        let resolvedFromSlash = slashDailyDir.appendingPathComponent(extractRelativePath(fromMarkdownImage: slashMarkdown)).standardizedFileURL
+        XCTAssertTrue(FileManager.default.fileExists(atPath: resolvedFromSlash.path))
+
+        let spacedSettings = ClipboardTestSettings(
+            vaultPath: tempDir.path,
+            dailyFolderName: "Daily",
+            dailyFileDateFormat: .isoDate,
+            imageAssetsFolderName: "my assets",
+            hasValidVaultPath: true
+        )
+        let spacedMarkdown = try ClipboardImageWriter(settings: spacedSettings).saveFromPasteboardImage(makeTestImage(), now: fixedDate)
+        XCTAssertTrue(spacedMarkdown.hasPrefix("![image](<my assets/"))
+        XCTAssertTrue(spacedMarkdown.hasSuffix(">)"))
+    }
+
     private func extractRelativePath(fromMarkdownImage markdown: String) -> String {
         guard let openParen = markdown.firstIndex(of: "("),
               let closeParen = markdown.firstIndex(of: ")"),
@@ -131,6 +186,7 @@ final class ClipboardImageWriterTests: XCTestCase {
 private struct ClipboardTestSettings: ClipboardImageWritingSettingsProviding {
     let vaultPath: String
     let dailyFolderName: String
+    var dailyFileDateFormat: DailyFileDateFormat = .isoDate
     let imageAssetsFolderName: String
     let hasValidVaultPath: Bool
 }

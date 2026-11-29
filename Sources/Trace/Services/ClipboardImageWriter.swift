@@ -4,6 +4,7 @@ import Foundation
 protocol ClipboardImageWritingSettingsProviding {
     var vaultPath: String { get }
     var dailyFolderName: String { get }
+    var dailyFileDateFormat: DailyFileDateFormat { get }
     var imageAssetsFolderName: String { get }
     var hasValidVaultPath: Bool { get }
 }
@@ -37,16 +38,38 @@ final class ClipboardImageWriter {
         let baseDirectory = try assetsDirectory(for: now)
         try fileManager.createDirectory(at: baseDirectory, withIntermediateDirectories: true)
 
-        let fileName = "trace-\(filenameTimestamp(for: now)).png"
-        let targetURL = baseDirectory.appendingPathComponent(fileName, isDirectory: false)
+        let stem = "trace-\(filenameTimestamp(for: now))"
+        let (fileName, targetURL) = uniquePNGTarget(stem: stem, in: baseDirectory)
         let data = try pngData(from: image)
         try data.write(to: targetURL, options: .atomic)
 
         let dateFolder = dayFolderString(for: now)
         let assetsFolder = settings.imageAssetsFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
         let assetsName = assetsFolder.isEmpty ? "assets" : assetsFolder
-        let relativePath = "\(assetsName)/\(dateFolder)/\(fileName)"
-        return "![image](\(relativePath))"
+        let prefix = settings.dailyFileDateFormat == .slashDate ? "../../" : ""
+        let rawRelativePath = "\(prefix)\(assetsName)/\(dateFolder)/\(fileName)"
+        if rawRelativePath.contains(where: { $0.isWhitespace || $0 == "(" || $0 == ")" }) {
+            return "![image](<\(rawRelativePath)>)"
+        }
+        return "![image](\(rawRelativePath))"
+    }
+
+    private func uniquePNGTarget(stem: String, in directory: URL) -> (fileName: String, url: URL) {
+        let initialName = "\(stem).png"
+        let initialURL = directory.appendingPathComponent(initialName, isDirectory: false)
+        if !fileManager.fileExists(atPath: initialURL.path) {
+            return (initialName, initialURL)
+        }
+
+        var suffix = 2
+        while true {
+            let candidateName = "\(stem)-\(suffix).png"
+            let candidateURL = directory.appendingPathComponent(candidateName, isDirectory: false)
+            if !fileManager.fileExists(atPath: candidateURL.path) {
+                return (candidateName, candidateURL)
+            }
+            suffix += 1
+        }
     }
 
     private func assetsDirectory(for date: Date) throws -> URL {

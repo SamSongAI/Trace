@@ -65,6 +65,40 @@ final class PasteboardImageResolverTests: XCTestCase {
         XCTAssertTrue(images.isEmpty)
     }
 
+    func testCanResolveImageChecksTypesWithoutDecodingHTML() {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+
+        pasteboard.clearContents()
+        pasteboard.setString("plain text", forType: .string)
+        XCTAssertFalse(PasteboardImageResolver.canResolveImage(from: pasteboard))
+
+        pasteboard.clearContents()
+        pasteboard.setString("<img src=\"https://example.com/a.png\">", forType: .html)
+        XCTAssertFalse(PasteboardImageResolver.canResolveImage(from: pasteboard))
+
+        pasteboard.clearContents()
+        pasteboard.setData(Data([0x89, 0x50, 0x4E, 0x47]), forType: .png)
+        XCTAssertTrue(PasteboardImageResolver.canResolveImage(from: pasteboard))
+    }
+
+    func testHTMLImageExtractionSkippedWhenPlainTextPresentAndSupportsInlineDataURL() throws {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+
+        let base64PNG = try makePNGData().base64EncodedString()
+        let html = "<p>hello</p><img src=\"data:image/png;base64,\(base64PNG)\">"
+
+        pasteboard.clearContents()
+        pasteboard.setString("copied article text", forType: .string)
+        pasteboard.setString(html, forType: .html)
+        XCTAssertTrue(PasteboardImageResolver.resolveAll(from: pasteboard).isEmpty)
+
+        pasteboard.clearContents()
+        pasteboard.setString(html, forType: .html)
+        XCTAssertEqual(PasteboardImageResolver.resolveAll(from: pasteboard).count, 1)
+    }
+
     private func makePNGData() throws -> Data {
         let rep = try makeBitmapImageRep()
         return try XCTUnwrap(rep.representation(using: .png, properties: [:]))

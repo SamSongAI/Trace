@@ -10,7 +10,6 @@ struct CaptureView: View {
     let onOpenSettings: () -> Void
     let onPasteImages: (([NSImage]) -> [String])?
     @State private var inputFocused = false
-    @State private var previewImagePath: String?
     private var theme: TraceTheme.CapturePalette { settings.appTheme.capture }
 
     var body: some View {
@@ -56,13 +55,13 @@ struct CaptureView: View {
         .background(theme.panelBackground)
         .clipShape(RoundedRectangle(cornerRadius: 12))
             .overlay {
-                if let path = previewImagePath, let nsImage = NSImage(contentsOfFile: path) {
+                if let path = viewModel.previewImagePath, let nsImage = NSImage(contentsOfFile: path) {
                     ZStack {
                         Color.black.opacity(0.6)
                             .ignoresSafeArea()
                             .onTapGesture {
                                 withAnimation(.easeInOut(duration: 0.2)) {
-                                    previewImagePath = nil
+                                    viewModel.previewImagePath = nil
                                 }
                             }
 
@@ -73,7 +72,7 @@ struct CaptureView: View {
                             .shadow(color: .black.opacity(0.3), radius: 8, y: 4)
                             .onTapGesture {
                                 withAnimation(.easeInOut(duration: 0.2)) {
-                                    previewImagePath = nil
+                                    viewModel.previewImagePath = nil
                                 }
                             }
                     }
@@ -87,13 +86,13 @@ struct CaptureView: View {
 
     private var footerDestinationText: String {
         guard settings.hasVaultPath else { return "未配置笔记库" }
-        return settings.dailyNotePreviewRelativePath()
+        return settings.dailyNotePreviewRelativePath(for: viewModel.currentDate)
     }
 
     private var footerDestinationHelp: String {
         guard settings.hasVaultPath else { return "请先在设置中选择笔记库文件夹" }
         let vaultRoot = settings.vaultPath.trimmingCharacters(in: .whitespacesAndNewlines)
-        let relativePath = settings.dailyNotePreviewRelativePath()
+        let relativePath = settings.dailyNotePreviewRelativePath(for: viewModel.currentDate)
         return "\(vaultRoot)/\(relativePath)"
     }
 
@@ -158,7 +157,7 @@ struct CaptureView: View {
                                 .help(path as String)
                                 .onTapGesture {
                                     withAnimation(.easeInOut(duration: 0.2)) {
-                                        previewImagePath = path
+                                        viewModel.previewImagePath = path
                                     }
                                 }
 

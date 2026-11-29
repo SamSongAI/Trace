@@ -41,6 +41,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         bindPinnedBehavior()
         bindDraftState()
         bindThemeAppearance()
+        bindDayChange()
     }
 
     func toggle() {
@@ -52,6 +53,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
     }
 
     func presentFromGlobalHotKey() {
+        viewModel.currentDate = Date()
         if let panel, panel.isVisible {
             bringPanelToFront(panel)
             NotificationCenter.default.post(name: .traceFocusInput, object: nil)
@@ -63,6 +65,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
 
     func show() {
         rememberFrontmostApplicationBeforeShowing()
+        viewModel.currentDate = Date()
         if viewModel.text.isEmpty {
             viewModel.text = settings.draftText
         }
@@ -80,6 +83,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         settings.savePanelFrame(panel.frame)
         settings.draftText = viewModel.text
         viewModel.pinned = false
+        viewModel.previewImagePath = nil
         panel.orderOut(nil)
         if restoreFocus {
             restorePreviousFrontmostApplicationIfNeeded(after: restoreDelay)
@@ -159,6 +163,10 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 return nil
             }
             if event.keyCode == UInt16(kVK_Escape) {
+                if viewModel.previewImagePath != nil {
+                    viewModel.previewImagePath = nil
+                    return nil
+                }
                 if let editor = panel.firstResponder as? NSTextView, editor.hasMarkedText() { return event }
                 hide()
                 return nil
@@ -303,6 +311,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
 
             // Clear only the text that was just written. Feedback must not clear a later draft.
             viewModel.resetInput()
+            if viewModel.pinned {
+                viewModel.showToast("已保存到 \(destination.lastPathComponent)")
+            }
 
             viewModel.beginSendAnimation { [weak self] in
                 guard let self else { return }
@@ -360,10 +371,18 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
 
     private func absolutePath(forMarkdownImage markdown: String) -> String? {
         guard let openParen = markdown.firstIndex(of: "("),
-              let closeParen = markdown.firstIndex(of: ")"),
+              let closeParen = markdown.lastIndex(of: ")"),
               openParen < closeParen else { return nil }
 
-        let relativePath = String(markdown[markdown.index(after: openParen)..<closeParen])
+        var relativePath = String(markdown[markdown.index(after: openParen)..<closeParen])
+        if relativePath.hasPrefix("<"), relativePath.hasSuffix(">"), relativePath.count >= 2 {
+            relativePath = String(relativePath.dropFirst().dropLast())
+        }
+
+        if let dailyNoteDir = try? writer.dailyNoteFileURL(for: viewModel.currentDate).deletingLastPathComponent() {
+            return dailyNoteDir.appendingPathComponent(relativePath, isDirectory: false).standardizedFileURL.path
+        }
+
         let vaultPath = settings.vaultPath.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !vaultPath.isEmpty else { return nil }
 
@@ -372,7 +391,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         if !trimmedDaily.isEmpty {
             url = url.appendingPathComponent(trimmedDaily, isDirectory: true)
         }
-        return url.appendingPathComponent(relativePath, isDirectory: false).path
+        return url.appendingPathComponent(relativePath, isDirectory: false).standardizedFileURL.path
     }
 
     private func bindPinnedBehavior() {
@@ -399,6 +418,15 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             .receive(on: RunLoop.main)
             .sink { [weak self] preset in
                 self?.panel?.appearance = NSAppearance(named: preset == .dark ? .darkAqua : .aqua)
+            }
+            .store(in: &cancellables)
+    }
+
+    private func bindDayChange() {
+        NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                self?.viewModel.currentDate = Date()
             }
             .store(in: &cancellables)
     }

@@ -44,4 +44,18 @@ final class KeyboardShortcutTests: XCTestCase {
         XCTAssertTrue(reserved.isReservedSectionSwitch)
         XCTAssertFalse(free.isReservedSectionSwitch)
     }
+
+    func testAppSettingsPersistsKeyCodeZeroForKeyA() {
+        let suite = "TraceTests.HotKeyA.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let first = AppSettings(defaults: defaults)
+        first.hotKeyCode = UInt32(kVK_ANSI_A)
+        first.hotKeyModifiers = UInt32(optionKey)
+
+        let reloaded = AppSettings(defaults: defaults)
+        XCTAssertEqual(reloaded.hotKeyCode, UInt32(kVK_ANSI_A))
+        XCTAssertEqual(reloaded.hotKeyModifiers, UInt32(optionKey))
+    }
 }

@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let hotKeyManager = GlobalHotKeyManager()
 
     private var statusItem: NSStatusItem?
+    private var captureMenuItem: NSMenuItem?
     private var settingsWindowController: NSWindowController?
     private var cancellables: Set<AnyCancellable> = []
     private var isUpdatingHotKey = false
@@ -97,7 +98,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.$hotKeyCode
             .combineLatest(settings.$hotKeyModifiers)
             .sink { [weak self] _, _ in
-                guard let self, !self.isUpdatingHotKey else { return }
+                guard let self else { return }
+                self.updateCaptureMenuItemTitle()
+                guard !self.isUpdatingHotKey else { return }
                 self.registerCurrentHotKey()
             }
             .store(in: &cancellables)
@@ -123,7 +126,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         let menu = NSMenu()
-        menu.addItem(NSMenuItem(title: "快速捕获", action: #selector(toggleCapturePanel), keyEquivalent: ""))
+        let captureItem = NSMenuItem(title: captureMenuTitle(), action: #selector(toggleCapturePanel), keyEquivalent: "")
+        self.captureMenuItem = captureItem
+        menu.addItem(captureItem)
         menu.addItem(NSMenuItem(title: "打开今日日记", action: #selector(openTodayNote), keyEquivalent: ""))
         menu.addItem(NSMenuItem.separator())
         menu.addItem(NSMenuItem(title: "设置…", action: #selector(openSettingsFromMenu), keyEquivalent: ""))
@@ -196,7 +201,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.hotKeyCode = shortcut.keyCode
         settings.hotKeyModifiers = shortcut.modifiers
         isUpdatingHotKey = false
+        updateCaptureMenuItemTitle()
         return true
+    }
+
+    private func captureMenuTitle() -> String {
+        let shortcut = KeyboardShortcut(keyCode: settings.hotKeyCode, modifiers: settings.hotKeyModifiers)
+        return "快速捕获  (\(shortcut.displayLabel))"
+    }
+
+    private func updateCaptureMenuItemTitle() {
+        captureMenuItem?.title = captureMenuTitle()
     }
 
     private func presentHotKeyRegistrationFailureAlertIfNeeded() {

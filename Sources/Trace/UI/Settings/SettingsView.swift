@@ -33,6 +33,12 @@ struct SettingsView: View {
         .background(theme.panelBackground)
         .foregroundStyle(theme.textPrimary)
         .onDisappear { stopRecordingHotKey() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { _ in
+            if isRecordingHotKey { stopRecordingHotKey() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
+            if isRecordingHotKey { stopRecordingHotKey() }
+        }
     }
 
     private var storageSection: some View {
@@ -310,12 +316,17 @@ struct SettingsView: View {
                 return nil
             }
             let candidate = KeyboardShortcut.from(event: event)
-            guard candidate.hasModifier else {
-                hotKeyError = "请使用包含 ⌘、⌥ 或 ⌃ 的组合键。"
+            guard candidate.modifiers & UInt32(cmdKey | optionKey | controlKey) != 0 else {
+                hotKeyError = "请至少包含 ⌘、⌥ 或 ⌃ 修饰键，不能仅使用 ⇧ 或单键。"
                 return nil
             }
-            guard candidate != KeyboardShortcut(keyCode: UInt32(kVK_Return), modifiers: UInt32(cmdKey)) else {
-                hotKeyError = "请使用其他组合键，⌘↵ 用于保存记录。"
+            let reserved = [
+                KeyboardShortcut(keyCode: UInt32(kVK_Return), modifiers: UInt32(cmdKey)),
+                KeyboardShortcut(keyCode: UInt32(kVK_ANSI_Comma), modifiers: UInt32(cmdKey)),
+                KeyboardShortcut(keyCode: UInt32(kVK_ANSI_Q), modifiers: UInt32(cmdKey))
+            ]
+            guard !reserved.contains(candidate) else {
+                hotKeyError = "⌘↵、⌘, 与 ⌘Q 为系统保留快捷键，请使用其他组合键。"
                 return nil
             }
             if onApplyHotKey(candidate) {

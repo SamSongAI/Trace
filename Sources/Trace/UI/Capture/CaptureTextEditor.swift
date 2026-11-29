@@ -17,10 +17,9 @@ struct CaptureTextEditor: NSViewRepresentable {
     let placeholder: String
     let theme: Theme
     let onPasteImages: (([NSImage]) -> [String])?
-    var onSelectionChange: ((String) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(text: $text, isFocused: $isFocused, onPasteImages: onPasteImages, onSelectionChange: onSelectionChange)
+        Coordinator(text: $text, isFocused: $isFocused, onPasteImages: onPasteImages)
     }
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -69,7 +68,6 @@ struct CaptureTextEditor: NSViewRepresentable {
     func updateNSView(_ nsView: NSScrollView, context: Context) {
         guard let textView = nsView.documentView as? PlaceholderTextView else { return }
         context.coordinator.updateBindings(text: $text, isFocused: $isFocused, onPasteImages: onPasteImages)
-        context.coordinator.onSelectionChange = onSelectionChange
         context.coordinator.focusRequested = isFocused
         textView.isEditable = isEnabled
 
@@ -83,7 +81,6 @@ struct CaptureTextEditor: NSViewRepresentable {
         textView.insertionPointColor = theme.insertionPointColor
         textView.font = theme.editorFont
         textView.placeholderFont = theme.editorFont
-
 
         if isFocused,
            nsView.window?.firstResponder !== textView,
@@ -111,19 +108,16 @@ struct CaptureTextEditor: NSViewRepresentable {
         private var onPasteImages: (([NSImage]) -> [String])?
         private var isApplyingExternalText = false
         private var pendingExternalText: String?
-        var onSelectionChange: ((String) -> Void)?
         var focusRequested = false
 
         init(
             text: Binding<String>,
             isFocused: Binding<Bool>,
-            onPasteImages: (([NSImage]) -> [String])?,
-            onSelectionChange: ((String) -> Void)? = nil
+            onPasteImages: (([NSImage]) -> [String])?
         ) {
             self.text = text
             self.isFocused = isFocused
             self.onPasteImages = onPasteImages
-            self.onSelectionChange = onSelectionChange
         }
 
         func updateBindings(text: Binding<String>, isFocused: Binding<Bool>, onPasteImages: (([NSImage]) -> [String])?) {
@@ -163,14 +157,6 @@ struct CaptureTextEditor: NSViewRepresentable {
 
         func textDidBeginEditing(_ notification: Notification) {
             isFocused.wrappedValue = true
-        }
-
-        func textViewDidChangeSelection(_ notification: Notification) {
-            guard let view = notification.object as? NSTextView, view.window?.firstResponder === view else { return }
-            let range = view.selectedRange()
-            let value = range.location != NSNotFound && NSMaxRange(range) <= (view.string as NSString).length
-                ? (view.string as NSString).substring(with: range) : ""
-            DispatchQueue.main.async { [weak self] in self?.onSelectionChange?(value) }
         }
 
         func textDidEndEditing(_ notification: Notification) {
@@ -215,19 +201,13 @@ struct CaptureTextEditor: NSViewRepresentable {
 
             isApplyingExternalText = true
             textView.string = updatedText
-            // External changes restore a draft, insert a tag, or clear a saved note.
+            // External changes restore a draft or clear a saved note.
             // Native typing already matches the binding and never enters this path.
             textView.setSelectedRange(NSRange(location: textLength, length: 0))
             isApplyingExternalText = false
             pendingExternalText = nil
         }
     }
-}
-
-private enum CaptureLoraFonts {
-    static let editor: NSFont = NSFont(name: "Lora-Regular", size: 15)
-        ?? NSFont(name: "Lora", size: 15)
-        ?? NSFont.systemFont(ofSize: 15, weight: .regular)
 }
 
 private final class PlaceholderTextView: NSTextView {
@@ -265,8 +245,6 @@ private final class PlaceholderTextView: NSTextView {
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         if modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "v" {
-            // AppKit asks every visible view about key equivalents. Only the
-            // active editor may consume paste when the workspace has several.
             guard window?.firstResponder === self else { return false }
             paste(nil)
             return true
@@ -293,20 +271,15 @@ private final class PlaceholderTextView: NSTextView {
     // MARK: - Drag and Drop
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        let pasteboard = sender.draggingPasteboard
-        let hasImages = PasteboardImageResolver.resolveAll(from: pasteboard).count > 0
-        return hasImages ? .copy : NSDragOperation()
+        PasteboardImageResolver.canResolveImage(from: sender.draggingPasteboard) ? .copy : NSDragOperation()
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        let pasteboard = sender.draggingPasteboard
-        let hasImages = PasteboardImageResolver.resolveAll(from: pasteboard).count > 0
-        return hasImages ? .copy : NSDragOperation()
+        PasteboardImageResolver.canResolveImage(from: sender.draggingPasteboard) ? .copy : NSDragOperation()
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        let pasteboard = sender.draggingPasteboard
-        let images = PasteboardImageResolver.resolveAll(from: pasteboard)
+        let images = PasteboardImageResolver.resolveAll(from: sender.draggingPasteboard, allowHTMLFallback: false)
         guard !images.isEmpty else { return false }
         onPasteImages?(images, self)
         return true
@@ -380,11 +353,33 @@ enum PasteboardImageResolver {
         NSPasteboard.PasteboardType.fileURL.rawValue
     ]
 
+    /// Lightweight metadata-only check safe to call on every drag-hover event without decoding images or touching network.
+    static func canResolveImage(from pasteboard: NSPasteboard) -> Bool {
+        if let types = pasteboard.types {
+            for type in types where standardImageTypes.contains(type) || conformsToImage(type) {
+                return true
+            }
+        }
+
+        let fileURLOptions: [NSPasteboard.ReadingOptionKey: Any] = [
+            .urlReadingFileURLsOnly: true
+        ]
+        if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: fileURLOptions) as? [URL] {
+            for url in urls where !url.pathExtension.isEmpty {
+                if let utType = UTType(filenameExtension: url.pathExtension), utType.conforms(to: .image) {
+                    return true
+                }
+            }
+        }
+
+        return false
+    }
+
     static func resolve(from pasteboard: NSPasteboard) -> NSImage? {
         resolveAll(from: pasteboard).first
     }
 
-    static func resolveAll(from pasteboard: NSPasteboard) -> [NSImage] {
+    static func resolveAll(from pasteboard: NSPasteboard, allowHTMLFallback: Bool = true) -> [NSImage] {
         var images: [NSImage] = []
         var seen = Set<String>()
 
@@ -450,9 +445,11 @@ enum PasteboardImageResolver {
             images.append(image)
         }
 
-        // 6. HTML image extraction (handles WeChat articles, web pages)
-        if images.isEmpty {
-            if let htmlImages = resolveImagesFromHTML(in: pasteboard) {
+        // 6. Local/inline HTML image extraction only when plain text is empty (never swallow copied rich text or hit network).
+        if images.isEmpty, allowHTMLFallback {
+            let plainText = pasteboard.string(forType: .string) ?? ""
+            if plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+               let htmlImages = resolveImagesFromHTML(in: pasteboard) {
                 images.append(contentsOf: htmlImages)
             }
         }
@@ -546,12 +543,29 @@ enum PasteboardImageResolver {
 
         var images: [NSImage] = []
         for urlString in imgURLs {
-            guard let url = URL(string: urlString) else { continue }
-            if let data = try? Data(contentsOf: url), let image = NSImage(data: data) {
+            if let image = decodeLocalOrInlineImage(from: urlString) {
                 images.append(image)
             }
         }
         return images.isEmpty ? nil : images
+    }
+
+    private static func decodeLocalOrInlineImage(from urlString: String) -> NSImage? {
+        if urlString.lowercased().hasPrefix("data:image/"),
+           let commaIndex = urlString.firstIndex(of: ",") {
+            let header = urlString[..<commaIndex].lowercased()
+            let payload = String(urlString[urlString.index(after: commaIndex)...])
+            guard header.contains(";base64"),
+                  let data = Data(base64Encoded: payload, options: .ignoreUnknownCharacters) else {
+                return nil
+            }
+            return NSImage(data: data)
+        }
+
+        guard let url = URL(string: urlString), url.isFileURL else {
+            return nil
+        }
+        return NSImage(contentsOf: url)
     }
 
     private static func extractImageURLs(from html: String) -> [String] {
@@ -566,22 +580,6 @@ enum PasteboardImageResolver {
             return String(html[urlRange])
         }
     }
-}
-
-extension CaptureTextEditor.Theme {
-    static let obsidianLight = CaptureTextEditor.Theme(
-        textColor: NSColor(srgbRed: 31.0 / 255.0, green: 35.0 / 255.0, blue: 40.0 / 255.0, alpha: 1),
-        placeholderColor: NSColor(srgbRed: 167.0 / 255.0, green: 159.0 / 255.0, blue: 188.0 / 255.0, alpha: 1),
-        insertionPointColor: NSColor(srgbRed: 31.0 / 255.0, green: 35.0 / 255.0, blue: 40.0 / 255.0, alpha: 1),
-        editorFont: CaptureLoraFonts.editor
-    )
-
-    static let obsidianDark = CaptureTextEditor.Theme(
-        textColor: NSColor(srgbRed: 236.0 / 255.0, green: 233.0 / 255.0, blue: 246.0 / 255.0, alpha: 1),
-        placeholderColor: NSColor(srgbRed: 141.0 / 255.0, green: 132.0 / 255.0, blue: 166.0 / 255.0, alpha: 1),
-        insertionPointColor: NSColor(srgbRed: 160.0 / 255.0, green: 121.0 / 255.0, blue: 255.0 / 255.0, alpha: 1),
-        editorFont: CaptureLoraFonts.editor
-    )
 }
 
 private extension NSTextView {

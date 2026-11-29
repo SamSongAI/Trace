@@ -108,6 +108,17 @@ final class CaptureReliabilityTests: XCTestCase {
         XCTAssertEqual(source.components(separatedBy: "修复位置后重试保存").count - 1, 1)
     }
 
+    func testPinnedSaveShowsToastAndResetClearsPreviewOverlay() throws {
+        let context = try makeContext()
+        context.viewModel.pinned = true
+        context.viewModel.previewImagePath = "/tmp/fake.png"
+        context.viewModel.text = "固定模式连续记录"
+        context.controller.saveCurrentNote()
+
+        XCTAssertNil(context.viewModel.previewImagePath)
+        XCTAssertTrue(context.viewModel.toastMessage?.hasPrefix("已保存到 ") == true)
+    }
+
     private func makeContext() throws -> Context {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
