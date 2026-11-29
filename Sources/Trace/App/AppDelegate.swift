@@ -4,7 +4,7 @@ import Foundation
 import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    static let defaultActivationPolicy: NSApplication.ActivationPolicy = .accessory
+    static let defaultActivationPolicy: NSApplication.ActivationPolicy = .regular
 
     let settings = AppSettings.shared
 

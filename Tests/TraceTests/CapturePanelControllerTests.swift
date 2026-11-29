@@ -3,8 +3,8 @@ import XCTest
 @testable import Trace
 
 final class CapturePanelControllerTests: XCTestCase {
-    func testTraceRunsAsAccessoryAppForFullscreenOverlayPresentation() {
-        XCTAssertEqual(AppDelegate.defaultActivationPolicy, .accessory)
+    func testTraceRunsAsRegularAppWithDockPresence() {
+        XCTAssertEqual(AppDelegate.defaultActivationPolicy, .regular)
     }
 
     func testDefaultPanelStyleMaskKeepsPanelActivatingAndResizable() {
