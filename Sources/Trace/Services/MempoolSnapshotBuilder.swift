@@ -556,8 +556,21 @@ enum MempoolSnapshotBuilder {
         summary: String?,
         calendar: Calendar
     ) -> MempoolBlock {
+        let sortedTxs = txs.enumerated().sorted { lhs, rhs in
+            switch (lhs.element.time, rhs.element.time) {
+            case let (lt?, rt?) where lt != rt:
+                return lt > rt
+            case (_?, nil):
+                return true
+            case (nil, _?):
+                return false
+            default:
+                return lhs.offset < rhs.offset
+            }
+        }.map(\.element)
+
         var counts: [String: MempoolSectionStat] = [:]
-        for tx in txs {
+        for tx in sortedTxs {
             var stat = counts[tx.section] ?? MempoolSectionStat(section: tx.section, count: 0, chars: 0)
             stat.count += 1
             stat.chars += tx.chars
@@ -571,19 +584,19 @@ enum MempoolSnapshotBuilder {
         }
 
         let dominant = sectionsSorted.first?.section ?? "Note"
-        let totalChars = txs.reduce(0) { $0 + $1.chars }
+        let totalChars = sortedTxs.reduce(0) { $0 + $1.chars }
 
         return MempoolBlock(
             date: isoString(for: noteDay, calendar: calendar),
             weekday: weekdayString(for: noteDay, calendar: calendar),
             filePath: fileURL.path,
             relativePath: relativePath,
-            txCount: txs.count,
+            txCount: sortedTxs.count,
             charCount: totalChars,
             dominantSection: dominant,
             sections: sectionsSorted,
             summary: summary,
-            txs: txs,
+            txs: sortedTxs,
             isMempool: nil,
             height: nil,
             daysAgo: nil

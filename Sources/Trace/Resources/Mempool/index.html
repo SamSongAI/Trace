@@ -760,6 +760,10 @@
       gap: 10px;
     }
 
+    .ledger-images:first-child {
+      margin-top: 0;
+    }
+
     .ledger-images img {
       max-height: 220px;
       max-width: 100%;
@@ -1189,24 +1193,59 @@
       }
     }
 
-    function renderFormattedBody(text) {
-      const container = el('div', 'ledger-body');
+    function renderFormattedBody(text, stripImages) {
       const fenceRe = /```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g;
+      const imageRe = /!\[[^\]]*\]\((?:<[^>]+>|[^)\s]+)\)/g;
+      const segments = [];
       let lastIndex = 0;
       let match;
+
       while ((match = fenceRe.exec(text)) !== null) {
         if (match.index > lastIndex) {
-          appendRichPlainText(container, text.slice(lastIndex, match.index));
+          segments.push({ kind: 'text', value: text.slice(lastIndex, match.index) });
         }
-        const pre = el('pre', 'ledger-code');
-        const code = document.createElement('code');
-        code.textContent = match[2].replace(/\n$/, '');
-        pre.appendChild(code);
-        container.appendChild(pre);
+        segments.push({ kind: 'code', value: match[2].replace(/\n$/, '') });
         lastIndex = fenceRe.lastIndex;
       }
       if (lastIndex < text.length) {
-        appendRichPlainText(container, text.slice(lastIndex));
+        segments.push({ kind: 'text', value: text.slice(lastIndex) });
+      }
+
+      const cleaned = [];
+      for (let i = 0; i < segments.length; i++) {
+        const seg = segments[i];
+        if (seg.kind === 'code') {
+          cleaned.push(seg);
+          continue;
+        }
+        let val = seg.value;
+        if (stripImages) {
+          val = val.replace(imageRe, '').replace(/\n{3,}/g, '\n\n');
+        }
+        if (cleaned.length === 0) {
+          val = val.replace(/^\s+/, '');
+        }
+        if (i === segments.length - 1) {
+          val = val.replace(/\s+$/, '');
+        }
+        if (val.trim().length > 0) {
+          cleaned.push({ kind: 'text', value: val });
+        }
+      }
+
+      if (cleaned.length === 0) return null;
+
+      const container = el('div', 'ledger-body');
+      for (const seg of cleaned) {
+        if (seg.kind === 'code') {
+          const pre = el('pre', 'ledger-code');
+          const code = document.createElement('code');
+          code.textContent = seg.value;
+          pre.appendChild(code);
+          container.appendChild(pre);
+        } else {
+          appendRichPlainText(container, seg.value);
+        }
       }
       return container;
     }
@@ -1275,9 +1314,13 @@
         row.appendChild(rail);
 
         const content = el('div', 'ledger-content');
-        content.appendChild(renderFormattedBody(tx.text));
+        const hasRenderableImages = Boolean(tx.images && tx.images.length > 0 && state.snapshot.sourceDir);
+        const bodyEl = renderFormattedBody(tx.text, hasRenderableImages);
+        if (bodyEl) {
+          content.appendChild(bodyEl);
+        }
 
-        if (tx.images && tx.images.length > 0 && state.snapshot.sourceDir) {
+        if (hasRenderableImages) {
           const imgs = el('div', 'ledger-images');
           for (const src of tx.images) {
             const img = document.createElement('img');
