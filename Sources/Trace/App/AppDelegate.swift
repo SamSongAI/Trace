@@ -292,9 +292,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func openSettingsWindow() {
         panelController.hide(restoreFocus: false)
         if settingsWindowController == nil {
-            let rootView = SettingsView(settings: settings) { [weak self] shortcut in
-                self?.applyCaptureShortcut(shortcut) ?? false
-            }
+            let rootView = SettingsView(
+                settings: settings,
+                onApplyHotKey: { [weak self] shortcut in
+                    self?.applyCaptureShortcut(shortcut) ?? false
+                },
+                onOpenCapturePanel: { [weak self] in
+                    self?.settingsWindowController?.close()
+                    self?.showCapturePanel()
+                }
+            )
             let window = NSWindow(contentViewController: NSHostingController(rootView: rootView))
             window.title = "Trace 设置"
             window.titleVisibility = .hidden
@@ -317,7 +324,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func settingsWindowBackgroundColor(for preset: AppThemePreset) -> NSColor {
-        NSColor(preset.theme.capture.chromeBackground)
+        NSColor(preset.theme.capture.panelBackground)
     }
 
     private func applyCaptureShortcut(_ shortcut: KeyboardShortcut) -> Bool {

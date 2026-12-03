@@ -343,7 +343,7 @@ private struct SectionPillButton: View {
     }
 }
 
-private struct SectionFlowLayout: Layout {
+struct SectionFlowLayout: Layout {
     var horizontalSpacing: CGFloat = 6
     var verticalSpacing: CGFloat = 6
 

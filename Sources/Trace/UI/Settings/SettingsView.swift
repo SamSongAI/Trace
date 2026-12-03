@@ -13,6 +13,7 @@ private enum SettingsTab: String, CaseIterable, Identifiable {
 struct SettingsView: View {
     @ObservedObject var settings: AppSettings
     let onApplyHotKey: (KeyboardShortcut) -> Bool
+    var onOpenCapturePanel: (() -> Void)? = nil
 
     @State private var selectedTab: SettingsTab = .storage
     @State private var isRecordingHotKey = false
@@ -20,11 +21,11 @@ struct SettingsView: View {
     @State private var hotKeyError: String?
 
     private var theme: TraceTheme.CapturePalette { settings.appTheme.capture }
+    private var isDarkPreset: Bool { settings.appTheme.preset == .dark }
 
     var body: some View {
         VStack(spacing: 0) {
             topChromeHeader
-            Divider().overlay(theme.border)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
@@ -37,7 +38,9 @@ struct SettingsView: View {
                         appearanceAndShortcutsTabContent
                     }
                 }
-                .padding(22)
+                .padding(.horizontal, 22)
+                .padding(.top, 10)
+                .padding(.bottom, 24)
             }
         }
         .frame(minWidth: 480, minHeight: 500)
@@ -61,8 +64,7 @@ struct SettingsView: View {
         HStack(spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(BrandAssets.displayName)
-                    .font(.custom("Lora", size: 17))
-                    .fontWeight(.bold)
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(theme.textPrimary)
                 Text("v\(BrandAssets.version)")
                     .font(.system(size: 11, design: .monospaced))
@@ -75,30 +77,28 @@ struct SettingsView: View {
                 ForEach(SettingsTab.allCases) { tab in
                     let active = selectedTab == tab
                     Button {
-                        selectedTab = tab
+                        withAnimation(.easeOut(duration: 0.14)) {
+                            selectedTab = tab
+                        }
                     } label: {
                         Text(tab.rawValue)
-                            .font(.system(size: 12, weight: active ? .semibold : .medium))
+                            .font(.system(size: 12, weight: active ? .medium : .regular))
                             .foregroundStyle(active ? theme.selectedText : theme.textSecondary)
-                            .padding(.horizontal, 11)
+                            .padding(.horizontal, 12)
                             .padding(.vertical, 5)
                             .background(active ? theme.selectedSurface : Color.clear)
-                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .clipShape(Capsule())
                     }
                     .buttonStyle(.plain)
                 }
             }
             .padding(3)
-            .background(theme.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(theme.border, lineWidth: 1)
-            )
+            .background(theme.textPrimary.opacity(isDarkPreset ? 0.07 : 0.045))
+            .clipShape(Capsule())
         }
         .padding(.horizontal, 22)
-        .padding(.vertical, 12)
-        .background(theme.chromeBackground)
+        .padding(.top, 8)
+        .padding(.bottom, 10)
     }
 
     // MARK: - Tab 1: Storage
@@ -156,13 +156,27 @@ struct SettingsView: View {
                     )
 
                     HStack(spacing: 8) {
-                        themedActionButton(title: "选择文件夹…", systemImage: "folder", prominent: true, action: chooseVaultFolder)
+                        themedActionButton(
+                            title: settings.hasValidVaultPath ? "更换文件夹…" : "选择文件夹…",
+                            systemImage: "folder",
+                            prominent: !settings.hasValidVaultPath,
+                            action: chooseVaultFolder
+                        )
 
                         if settings.hasValidVaultPath {
                             themedActionButton(title: "在 Finder 中显示", systemImage: "arrow.up.forward.square", prominent: false, action: revealVaultInFinder)
                         }
 
                         Spacer()
+
+                        if settings.hasValidVaultPath, let onOpenCapturePanel {
+                            themedActionButton(
+                                title: "开始记录",
+                                systemImage: "square.and.pencil",
+                                prominent: true,
+                                action: onOpenCapturePanel
+                            )
+                        }
                     }
 
                     if let issue = settings.vaultPathValidationIssue {
@@ -366,38 +380,50 @@ struct SettingsView: View {
     }
 
     private var sectionBarMiniaturePreview: some View {
-        let columnCount = NoteSection.gridColumnCount(for: settings.sections.count)
-        let cols = Array(
-            repeating: GridItem(.flexible(), spacing: 6),
-            count: columnCount
-        )
         let activeIndex = settings.lastUsedSectionIndex
 
-        return LazyVGrid(columns: cols, spacing: 6) {
-            ForEach(settings.sections) { section in
-                let isSelected = section.index == activeIndex
-                Text(settings.title(for: section))
-                    .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
-                    .foregroundStyle(isSelected ? theme.selectedText : theme.textSecondary)
-                    .lineLimit(1)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 6)
-                    .frame(maxWidth: .infinity)
-                    .background(isSelected ? theme.selectedSurface : theme.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .stroke(isSelected ? theme.selectedSurface : theme.border, lineWidth: 1)
-                    )
+        return VStack(alignment: .leading, spacing: 8) {
+            SectionFlowLayout(horizontalSpacing: 6, verticalSpacing: 6) {
+                ForEach(settings.sections) { section in
+                    let isSelected = section.index == activeIndex
+                    Button {
+                        settings.lastUsedSectionIndex = section.index
+                    } label: {
+                        Text(settings.title(for: section))
+                            .font(.system(size: 12, weight: isSelected ? .medium : .regular))
+                            .foregroundStyle(
+                                isSelected
+                                    ? theme.selectedText
+                                    : theme.textSecondary.opacity(isDarkPreset ? 0.72 : 0.82)
+                            )
+                            .lineLimit(1)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 5)
+                            .frame(minWidth: 32, minHeight: 26)
+                            .background(
+                                Capsule().fill(
+                                    isSelected
+                                        ? theme.selectedSurface
+                                        : theme.textPrimary.opacity(isDarkPreset ? 0.07 : 0.045)
+                                )
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(theme.panelBackground)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(theme.border.opacity(0.75), lineWidth: 1)
+            )
+
+            Text("点击上方胶囊可直接切换当前默认选中的分区")
+                .font(.system(size: 11))
+                .foregroundStyle(theme.caption)
         }
-        .padding(10)
-        .background(theme.panelBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .stroke(theme.border, lineWidth: 1)
-        )
     }
 
     // MARK: - Tab 3: Appearance & Shortcuts
@@ -496,72 +522,73 @@ struct SettingsView: View {
     private func themeCard(for preset: AppThemePreset) -> some View {
         let palette = preset.theme.capture
         let isSelected = settings.appThemePreset == preset
+        let presetIsDark = preset == .dark
 
         return Button {
             settings.appThemePreset = preset
         } label: {
             VStack(alignment: .leading, spacing: 10) {
-                // Miniature Capture Panel Mockup
-                VStack(spacing: 0) {
+                // Miniature Capture Panel Mockup (matches unified borderless card + flow pills)
+                VStack(alignment: .leading, spacing: 0) {
                     HStack {
                         Text("Trace")
-                            .font(.custom("Lora", size: 9))
-                            .fontWeight(.bold)
-                            .foregroundStyle(palette.textPrimary)
+                            .font(.system(size: 8.5, weight: .medium))
+                            .foregroundStyle(palette.iconMuted.opacity(0.78))
                         Spacer()
                         HStack(spacing: 3) {
-                            Circle().fill(palette.iconMuted).frame(width: 4, height: 4)
-                            Circle().fill(palette.iconMuted).frame(width: 4, height: 4)
-                            Circle().fill(palette.iconMuted).frame(width: 4, height: 4)
+                            ForEach(0..<4, id: \.self) { _ in
+                                Circle()
+                                    .fill(palette.iconMuted.opacity(0.6))
+                                    .frame(width: 3.5, height: 3.5)
+                            }
                         }
                     }
-                    .padding(.horizontal, 8)
-                    .frame(height: 18)
-                    .background(palette.chromeBackground)
-
-                    Rectangle().fill(palette.border).frame(height: 0.75)
+                    .padding(.horizontal, 9)
+                    .padding(.top, 6)
+                    .padding(.bottom, 3)
 
                     VStack(alignment: .leading, spacing: 4) {
                         RoundedRectangle(cornerRadius: 2)
                             .fill(palette.textPrimary.opacity(0.65))
-                            .frame(width: 72, height: 4)
+                            .frame(width: 78, height: 4)
                         RoundedRectangle(cornerRadius: 2)
-                            .fill(palette.caption.opacity(0.45))
-                            .frame(width: 46, height: 4)
-                        Spacer()
+                            .fill(palette.caption.opacity(0.42))
+                            .frame(width: 48, height: 4)
+                        Spacer(minLength: 0)
                     }
-                    .padding(8)
-                    .frame(height: 34, alignment: .topLeading)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-                    .background(palette.panelBackground)
-
-                    Rectangle().fill(palette.border).frame(height: 0.75)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .frame(height: 30, alignment: .topLeading)
 
                     HStack(spacing: 4) {
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(palette.selectedSurface)
-                            .frame(height: 11)
-                            .overlay(
-                                Text("Note")
-                                    .font(.system(size: 6.5, weight: .semibold))
-                                    .foregroundStyle(palette.selectedText)
-                            )
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(palette.surface)
-                            .frame(height: 11)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 3)
-                                    .stroke(palette.border, lineWidth: 0.5)
-                            )
+                        Text("Note")
+                            .font(.system(size: 6.5, weight: .medium))
+                            .foregroundStyle(palette.selectedText)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(palette.selectedSurface))
+
+                        ForEach(["Memo", "Task"], id: \.self) { label in
+                            Text(label)
+                                .font(.system(size: 6.5))
+                                .foregroundStyle(palette.textSecondary.opacity(presetIsDark ? 0.72 : 0.82))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(
+                                    Capsule().fill(palette.textPrimary.opacity(presetIsDark ? 0.08 : 0.05))
+                                )
+                        }
+
+                        Spacer()
                     }
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 4)
-                    .background(palette.chromeBackground)
+                    .padding(.horizontal, 9)
+                    .padding(.bottom, 7)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .background(palette.panelBackground)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .stroke(palette.border, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(palette.border.opacity(0.8), lineWidth: 1)
                 )
 
                 HStack(spacing: 6) {
@@ -588,10 +615,10 @@ struct SettingsView: View {
             .padding(11)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(theme.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .stroke(isSelected ? theme.accentStrong : theme.border, lineWidth: isSelected ? 1.5 : 1)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(isSelected ? theme.accentStrong : theme.border.opacity(0.65), lineWidth: isSelected ? 1.5 : 1)
             )
         }
         .buttonStyle(.plain)
@@ -600,7 +627,7 @@ struct SettingsView: View {
     // MARK: - Reusable Themed Primitives
 
     private func sectionCard<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: 8) {
             Text(title)
                 .font(.system(size: 12.5, weight: .semibold))
                 .foregroundStyle(theme.textSecondary)
@@ -611,10 +638,10 @@ struct SettingsView: View {
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(theme.chromeBackground)
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .stroke(theme.border, lineWidth: 1)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(theme.border.opacity(0.65), lineWidth: 1)
             )
         }
     }
