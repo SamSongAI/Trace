@@ -1002,11 +1002,60 @@
       return `${h}:${m}:${s}`;
     }
 
+    function isEN() {
+      return Boolean(state.snapshot && state.snapshot.language === 'en');
+    }
+
+    function tr(zh, en) {
+      return isEN() ? en : zh;
+    }
+
+    function formatEntryCount(n) {
+      return isEN() ? `${n} ${n === 1 ? 'note' : 'notes'}` : `${n} 条`;
+    }
+
+    function formatWeekday(blk) {
+      if (!isEN()) return blk.weekday;
+      const parts = blk.date.split('-').map(Number);
+      const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+      return dt.toLocaleDateString('en-US', { weekday: 'long' });
+    }
+
+    function applyStaticI18n() {
+      document.documentElement.lang = isEN() ? 'en' : 'zh-CN';
+      const refreshBtn = document.getElementById('refreshBtn');
+      if (refreshBtn) refreshBtn.title = tr('点击立即同步', 'Click to refresh');
+      const sourceSelect = document.getElementById('sourceSelect');
+      if (sourceSelect) sourceSelect.setAttribute('aria-label', tr('选择日记目录', 'Select notes folder'));
+      const searchInput = document.getElementById('searchInput');
+      if (searchInput) {
+        searchInput.placeholder = tr('搜索记录…', 'Search notes…');
+        searchInput.setAttribute('aria-label', tr('搜索记录', 'Search notes'));
+      }
+      const clearBtn = document.getElementById('clearSearchBtn');
+      if (clearBtn) clearBtn.setAttribute('aria-label', tr('清空搜索', 'Clear search'));
+      const closeBtn = document.getElementById('closeSearchBtn');
+      if (closeBtn) closeBtn.textContent = tr('关闭', 'Close');
+      const seal = document.querySelector('.seal-divider');
+      if (seal) seal.title = tr('每日 24:00 归档', 'Archived daily at 24:00');
+      const lightbox = document.getElementById('imageLightbox');
+      if (lightbox) lightbox.setAttribute('aria-label', tr('图片预览', 'Image preview'));
+      const lightboxImg = document.getElementById('lightboxImg');
+      if (lightboxImg) lightboxImg.alt = tr('图片大图预览', 'Full-size image preview');
+    }
+
     function formatDisplayDateHeading(blk) {
       const parts = blk.date.split('-').map(Number);
       const y = parts[0];
       const m = parts[1];
       const d = parts[2];
+      if (isEN()) {
+        const dt = new Date(y, m - 1, d);
+        if (blk.isMempool) {
+          return `Today · ${dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+        }
+        return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      }
       if (blk.isMempool) {
         return `今天 · ${m} 月 ${d} 日`;
       }
@@ -1034,7 +1083,7 @@
       mpBtn.type = 'button';
       mpBtn.setAttribute('aria-pressed', String(mpSelected));
 
-      const mpHead = el('div', 'slot-head', '今天');
+      const mpHead = el('div', 'slot-head', tr('今天', 'Today'));
       mpBtn.appendChild(mpHead);
 
       const mpCube = el('div', 'cube-3d live-cube');
@@ -1042,7 +1091,7 @@
       mpCube.appendChild(el('div', 'cube-side'));
 
       const mpFront = el('div', 'cube-front');
-      mpFront.appendChild(el('div', 'cube-hero-count', `${mp.txCount} 条`));
+      mpFront.appendChild(el('div', 'cube-hero-count', formatEntryCount(mp.txCount)));
 
       const countdownEl = el('div', 'cube-sub-text', countdownToMidnight());
       countdownEl.dataset.countdown = '1';
@@ -1061,7 +1110,7 @@
       const blocks = snap.blocks || [];
 
       if (blocks.length === 0) {
-        chainScroll.appendChild(el('div', 'empty-note', '跨过零点后，今天的记录会归档到这里。'));
+        chainScroll.appendChild(el('div', 'empty-note', tr('跨过零点后，今天的记录会归档到这里。', "After midnight, today's entries archive here.")));
         return;
       }
 
@@ -1086,7 +1135,7 @@
           front.appendChild(wash);
         }
 
-        front.appendChild(el('div', 'cube-hero-count', `${blk.txCount} 条`));
+        front.appendChild(el('div', 'cube-hero-count', formatEntryCount(blk.txCount)));
         cube.appendChild(front);
         btn.appendChild(cube);
 
@@ -1245,12 +1294,12 @@
       titleWrap.appendChild(el('h1', 'inspector-title', formatDisplayDateHeading(blk)));
 
       const metaRow = el('div', 'inspector-meta-row');
-      metaRow.appendChild(el('div', 'inspector-meta', `${blk.weekday} · ${blk.txCount} 条`));
+      metaRow.appendChild(el('div', 'inspector-meta', `${formatWeekday(blk)} · ${formatEntryCount(blk.txCount)}`));
       titleWrap.appendChild(metaRow);
       head.appendChild(titleWrap);
 
       if (blk.filePath) {
-        const obsLink = el('a', 'db-btn db-btn--secondary obsidian-cta', '在 Obsidian 中打开 ↗');
+        const obsLink = el('a', 'db-btn db-btn--secondary obsidian-cta', tr('在 Obsidian 中打开 ↗', 'Open in Obsidian ↗'));
         obsLink.href = `obsidian://open?path=${encodeURIComponent(blk.filePath)}`;
         head.appendChild(obsLink);
       }
@@ -1260,7 +1309,7 @@
       }
 
       if (txs.length === 0) {
-        feed.appendChild(el('div', 'empty-note', '这一天还没有记录。用 Trace 记下一条想法后会自动出现在这里。'));
+        feed.appendChild(el('div', 'empty-note', tr('这一天还没有记录。用 Trace 记下一条想法后会自动出现在这里。', 'No entries yet for this day. Capture a thought in Trace and it will appear here.')));
         return;
       }
 
@@ -1270,7 +1319,7 @@
         row.id = `tx-${tx.id}`;
 
         const rail = el('div', 'ledger-rail');
-        rail.appendChild(el('div', 'ledger-time', tx.time || '未标时间'));
+        rail.appendChild(el('div', 'ledger-time', tx.time || tr('未标时间', 'Untimed')));
         if (showSectionInRail) {
           rail.appendChild(el('div', 'ledger-sec', tx.section));
         }
@@ -1287,7 +1336,7 @@
           const imgs = el('div', 'ledger-images');
           for (const src of tx.images) {
             const img = document.createElement('img');
-            img.alt = '笔记附件图片';
+            img.alt = tr('笔记附件图片', 'Attached image');
             img.loading = 'lazy';
             img.src = `/api/asset?dir=${encodeURIComponent(state.snapshot.sourceDir)}&note=${encodeURIComponent(blk.relativePath)}&src=${encodeURIComponent(src)}`;
             img.addEventListener('click', () => openLightbox(img.src));
@@ -1331,16 +1380,19 @@
         if (hits.length >= 60) break;
       }
 
-      titleEl.textContent = `搜索 “${state.searchQuery.trim()}” · ${hits.length} 条`;
+      const qDisplay = state.searchQuery.trim();
+      titleEl.textContent = isEN()
+        ? `Search “${qDisplay}” · ${formatEntryCount(hits.length)}`
+        : `搜索 “${qDisplay}” · ${hits.length} 条`;
       if (hits.length === 0) {
-        resultsEl.appendChild(el('div', 'empty-note', '没有找到匹配的记录'));
+        resultsEl.appendChild(el('div', 'empty-note', tr('没有找到匹配的记录', 'No matching entries found')));
         return;
       }
 
       for (const { blk, tx } of hits) {
         const hitBtn = el('button', 'search-hit');
         hitBtn.type = 'button';
-        const loc = blk.isMempool ? '今天' : blk.date;
+        const loc = blk.isMempool ? tr('今天', 'Today') : blk.date;
         const metaParts = [loc, tx.time || '', tx.section].filter(Boolean);
         hitBtn.appendChild(el('div', 'search-hit-meta', metaParts.join(' · ')));
         hitBtn.appendChild(el('div', 'search-hit-body', tx.text.slice(0, 220)));
@@ -1369,7 +1421,7 @@
 
       const requestedDir = new URLSearchParams(window.location.search).get('dir');
       if (requestedDir && !state.sources.some(s => s.path === requestedDir)) {
-        state.sources.unshift({ label: '当前目录', path: requestedDir });
+        state.sources.unshift({ label: tr('当前目录', 'Current Folder'), path: requestedDir });
       }
 
       for (const src of state.sources) {
@@ -1397,9 +1449,15 @@
       const url = state.activeDir ? `/api/mempool?dir=${encodeURIComponent(state.activeDir)}` : '/api/mempool';
       const res = await fetch(url);
       if (!res.ok) return;
+      const prevLang = state.snapshot ? state.snapshot.language : null;
       state.snapshot = await res.json();
       document.documentElement.dataset.traceTheme = state.snapshot.theme || 'paper';
-      document.getElementById('syncStatus').textContent = `本机只读 · ${state.snapshot.generatedAt.slice(11)}`;
+      applyStaticI18n();
+      if (prevLang && prevLang !== state.snapshot.language) {
+        await loadSources();
+      }
+      const timeStr = state.snapshot.generatedAt.slice(11);
+      document.getElementById('syncStatus').textContent = tr(`本机只读 · ${timeStr}`, `Read-Only · ${timeStr}`);
       renderAll();
     }
 

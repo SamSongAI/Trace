@@ -87,6 +87,7 @@ final class AppSettings: ObservableObject {
     private var _lockedVaultPath: String
     private var _lockedDailyFolderName: String
     private var _lockedThemePreset: AppThemePreset
+    private var _lockedLanguage: AppLanguage
     private var isSyncingLaunchAtLogin = false
 
     @Published var vaultPath: String {
@@ -157,6 +158,9 @@ final class AppSettings: ObservableObject {
 
     @Published var appLanguage: AppLanguage {
         didSet {
+            storagePathLock.lock()
+            _lockedLanguage = appLanguage
+            storagePathLock.unlock()
             defaults.set(appLanguage.rawValue, forKey: SettingKeys.appLanguage)
         }
     }
@@ -218,9 +222,17 @@ final class AppSettings: ObservableObject {
             }
             return .defaultValue
         }()
+        let initialLanguage: AppLanguage = {
+            if let storedLanguageRaw = defaults.string(forKey: SettingKeys.appLanguage),
+               let storedLanguage = AppLanguage(rawValue: storedLanguageRaw) {
+                return storedLanguage
+            }
+            return .defaultValue
+        }()
         _lockedVaultPath = initialVaultPath
         _lockedDailyFolderName = initialDailyFolderName
         _lockedThemePreset = initialThemePreset
+        _lockedLanguage = initialLanguage
 
         vaultPath = initialVaultPath
         dailyFolderName = initialDailyFolderName
@@ -303,10 +315,16 @@ final class AppSettings: ObservableObject {
         return (config.vaultPath, config.dailyFolderName)
     }
 
-    func mempoolConfigSnapshot() -> (vaultPath: String, dailyFolderName: String, themePreset: AppThemePreset) {
+    func mempoolConfigSnapshot() -> (vaultPath: String, dailyFolderName: String, themePreset: AppThemePreset, language: AppLanguage) {
         storagePathLock.lock()
         defer { storagePathLock.unlock() }
-        return (_lockedVaultPath, _lockedDailyFolderName, _lockedThemePreset)
+        return (_lockedVaultPath, _lockedDailyFolderName, _lockedThemePreset, _lockedLanguage)
+    }
+
+    func languageSnapshot() -> AppLanguage {
+        storagePathLock.lock()
+        defer { storagePathLock.unlock() }
+        return _lockedLanguage
     }
 
     var appTheme: TraceTheme {

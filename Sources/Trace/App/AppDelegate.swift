@@ -127,6 +127,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func bindSettings() {
         settings.$hotKeyCode
             .combineLatest(settings.$hotKeyModifiers)
+            .dropFirst()
             .sink { [weak self] _, _ in
                 guard let self else { return }
                 self.updateCaptureMenuItemTitle()
@@ -136,6 +137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &cancellables)
 
         settings.$appThemePreset
+            .dropFirst()
             .receive(on: RunLoop.main)
             .sink { [weak self] preset in
                 guard let self, let window = self.settingsWindowController?.window else { return }
@@ -145,6 +147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &cancellables)
 
         settings.$appLanguage
+            .dropFirst()
             .receive(on: RunLoop.main)
             .sink { [weak self] lang in
                 guard let self else { return }
@@ -318,7 +321,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.titlebarAppearsTransparent = true
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
             window.setContentSize(NSSize(width: 560, height: 640))
-            window.minSize = NSSize(width: 480, height: 500)
+            window.minSize = NSSize(width: 500, height: 520)
             window.isReleasedWhenClosed = false
             window.center()
             settingsWindowController = NSWindowController(window: window)

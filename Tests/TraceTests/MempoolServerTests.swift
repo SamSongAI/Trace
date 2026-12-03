@@ -79,6 +79,14 @@ final class MempoolServerTests: XCTestCase {
         let mempoolJSON = String(data: mempoolData, encoding: .utf8) ?? ""
         XCTAssertTrue(mempoolJSON.contains("内置只读服务器测试"))
         XCTAssertTrue(mempoolJSON.contains("\"theme\":\"paper\""))
+        XCTAssertTrue(mempoolJSON.contains("\"language\":\"zh-Hans\""))
+
+        settings.appLanguage = .en
+        let (enSourcesData, _) = try fetch(hostRoot.appendingPathComponent("api/sources"))
+        XCTAssertTrue(String(data: enSourcesData, encoding: .utf8)?.contains("Trace Daily Notes") == true)
+        let (enMempoolData, _) = try fetch(hostRoot.appendingPathComponent("api/mempool"))
+        XCTAssertTrue(String(data: enMempoolData, encoding: .utf8)?.contains("\"language\":\"en\"") == true)
+        settings.appLanguage = .zhHans
 
         var assetComps = URLComponents(url: hostRoot.appendingPathComponent("api/asset"), resolvingAgainstBaseURL: false)!
         assetComps.queryItems = [

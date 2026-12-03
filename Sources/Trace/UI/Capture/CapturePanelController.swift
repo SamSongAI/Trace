@@ -45,6 +45,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         bindDraftState()
         bindSectionState()
         bindThemeAppearance()
+        bindLanguageState()
         bindDayChange()
     }
 
@@ -183,6 +184,15 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             }
             if flags == .command, event.charactersIgnoringModifiers == "," {
                 NotificationCenter.default.post(name: .traceOpenSettings, object: nil)
+                return nil
+            }
+            if flags == .command, event.charactersIgnoringModifiers?.lowercased() == "w" {
+                if viewModel.previewImagePath != nil {
+                    viewModel.previewImagePath = nil
+                    return nil
+                }
+                if let editor = panel.firstResponder as? NSTextView, editor.hasMarkedText() { return event }
+                hide()
                 return nil
             }
             if flags == .command,
@@ -523,9 +533,21 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
 
     private func bindThemeAppearance() {
         settings.$appThemePreset
+            .dropFirst()
             .receive(on: RunLoop.main)
             .sink { [weak self] preset in
                 self?.panel?.appearance = NSAppearance(named: preset == .dark ? .darkAqua : .aqua)
+            }
+            .store(in: &cancellables)
+    }
+
+    private func bindLanguageState() {
+        settings.$appLanguage
+            .dropFirst()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] lang in
+                guard let self, self.viewModel.errorMessage != nil else { return }
+                self.viewModel.errorMessage = self.settings.vaultPathValidationIssue?.message(for: lang)
             }
             .store(in: &cancellables)
     }

@@ -603,14 +603,14 @@ struct SettingsView: View {
 
                     keycapBadge(item.key)
                 }
-                .padding(.vertical, 8)
+                .padding(.top, index == 0 ? 4 : 8)
+                .padding(.bottom, index == items.count - 1 ? 4 : 8)
 
                 if index < items.count - 1 {
                     Divider().overlay(theme.border.opacity(0.45))
                 }
             }
         }
-        .padding(.vertical, -4)
     }
 
     private func themeCard(for preset: AppThemePreset) -> some View {
@@ -836,10 +836,11 @@ struct SettingsView: View {
                 stopRecordingHotKey()
                 return nil
             }
+            let currentLang = settings.appLanguage
             let candidate = KeyboardShortcut.from(event: event)
             guard candidate.modifiers & UInt32(cmdKey | optionKey | controlKey) != 0 else {
                 hotKeyError = L10n.pick(
-                    lang,
+                    currentLang,
                     zh: "请至少包含 ⌘、⌥ 或 ⌃ 修饰键，不能仅使用 ⇧ 或单键。",
                     en: "Shortcut must include ⌘, ⌥, or ⌃ (cannot be a single key or ⇧ alone)."
                 )
@@ -847,7 +848,7 @@ struct SettingsView: View {
             }
             guard !candidate.isReservedSectionSwitch else {
                 hotKeyError = L10n.pick(
-                    lang,
+                    currentLang,
                     zh: "⌘1–⌘9 用于快速切换分区，请使用其他组合键。",
                     en: "⌘1–⌘9 are reserved for switching sections. Please choose another shortcut."
                 )
@@ -860,7 +861,7 @@ struct SettingsView: View {
             ]
             guard !reserved.contains(candidate) else {
                 hotKeyError = L10n.pick(
-                    lang,
+                    currentLang,
                     zh: "⌘↵、⌘, 与 ⌘Q 为系统保留快捷键，请使用其他组合键。",
                     en: "⌘↵, ⌘, and ⌘Q are reserved system shortcuts. Please choose another."
                 )
@@ -871,7 +872,7 @@ struct SettingsView: View {
                 stopRecordingHotKey()
             } else {
                 hotKeyError = L10n.pick(
-                    lang,
+                    currentLang,
                     zh: "这个快捷键不可用或与其他应用冲突，原快捷键已保留。",
                     en: "This shortcut is unavailable or conflicts with another app. Previous shortcut kept."
                 )

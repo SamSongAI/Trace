@@ -6,11 +6,12 @@ enum MempoolServerError: LocalizedError {
     case failedToStart(String)
 
     var errorDescription: String? {
+        let lang = AppSettings.shared.languageSnapshot()
         switch self {
         case .missingResources:
-            return "未找到内置的时间链静态页面资源。"
+            return L10n.pick(lang, zh: "未找到内置的时间链静态页面资源。", en: "Bundled Timeline web resources are missing.")
         case .failedToStart(let reason):
-            return "本地时间链服务启动失败：\(reason)"
+            return L10n.pick(lang, zh: "本地时间链服务启动失败：\(reason)", en: "Failed to start local Timeline server: \(reason)")
         }
     }
 }
@@ -324,14 +325,29 @@ final class MempoolServer {
             sendJSON(payload, status: "200 OK", on: connection, headOnly: headOnly)
 
         case "/api/mempool":
+            let config = settings.mempoolConfigSnapshot()
             switch resolveRequestedDailyDirectory(query["dir"]) {
             case .forbidden:
-                sendErrorJSON("目录超出当前笔记库范围", status: "403 Forbidden", on: connection, headOnly: headOnly)
+                sendErrorJSON(
+                    L10n.pick(config.language, zh: "目录超出当前笔记库范围", en: "Directory is outside current notes folder"),
+                    status: "403 Forbidden",
+                    on: connection,
+                    headOnly: headOnly
+                )
             case .invalid:
-                sendErrorJSON("日记目录不存在或无法访问", status: "400 Bad Request", on: connection, headOnly: headOnly)
+                sendErrorJSON(
+                    L10n.pick(config.language, zh: "日记目录不存在或无法访问", en: "Daily notes folder does not exist or cannot be accessed"),
+                    status: "400 Bad Request",
+                    on: connection,
+                    headOnly: headOnly
+                )
             case .valid(let targetDir):
-                let theme = settings.mempoolConfigSnapshot().themePreset.rawValue
-                let snapshot = MempoolSnapshotBuilder.buildSnapshot(in: targetDir, theme: theme, fileManager: fileManager)
+                let snapshot = MempoolSnapshotBuilder.buildSnapshot(
+                    in: targetDir,
+                    theme: config.themePreset.rawValue,
+                    language: config.language.rawValue,
+                    fileManager: fileManager
+                )
                 sendJSON(snapshot, status: "200 OK", on: connection, headOnly: headOnly)
             }
 
@@ -572,11 +588,22 @@ final class MempoolServer {
     }
 
     private func discoverSources() -> [SourceItem] {
+        let lang = settings.languageSnapshot()
         if let dailyURL = currentDailyFolderURL() {
-            return [SourceItem(label: "当前 Trace 日记", path: dailyURL.path)]
+            return [
+                SourceItem(
+                    label: L10n.pick(lang, zh: "当前 Trace 日记", en: "Trace Daily Notes"),
+                    path: dailyURL.path
+                )
+            ]
         }
         if let vaultURL = resolvedVaultURL() {
-            return [SourceItem(label: "当前笔记库", path: vaultURL.path)]
+            return [
+                SourceItem(
+                    label: L10n.pick(lang, zh: "当前笔记库", en: "Current Notes Folder"),
+                    path: vaultURL.path
+                )
+            ]
         }
         return []
     }

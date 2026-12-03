@@ -26,7 +26,7 @@ enum L10n {
     }
 
     private static var current: AppLanguage {
-        AppSettings.shared.appLanguage
+        AppSettings.shared.languageSnapshot()
     }
 
     // MARK: - Vault Validation

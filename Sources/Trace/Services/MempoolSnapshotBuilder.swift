@@ -37,6 +37,7 @@ struct MempoolSnapshot: Codable, Equatable {
     let sourceDir: String
     let generatedAt: String
     let theme: String
+    var language: String = "zh-Hans"
     let mempool: MempoolBlock
     let blocks: [MempoolBlock]
 }
@@ -72,6 +73,7 @@ enum MempoolSnapshotBuilder {
         in rootDirectory: URL,
         today: Date = Date(),
         theme: String = "paper",
+        language: String = "zh-Hans",
         fileManager: FileManager = .default
     ) -> MempoolSnapshot {
         let cal = gregorianCalendar
@@ -142,6 +144,7 @@ enum MempoolSnapshotBuilder {
             sourceDir: root.path,
             generatedAt: generatedAtString(for: today),
             theme: theme,
+            language: language,
             mempool: todayBlock,
             blocks: blocks
         )
