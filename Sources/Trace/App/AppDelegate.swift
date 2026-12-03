@@ -24,10 +24,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var hasShownHotKeyRegistrationAlert = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        UserDefaults.standard.removeObject(forKey: "NSWindow Frame com_apple_SwiftUI_Settings_window")
+        NSWindow.allowsAutomaticWindowTabbing = false
         NSApp.setActivationPolicy(Self.defaultActivationPolicy)
         if let icon = BrandAssets.appIcon() {
             NSApp.applicationIconImage = icon
         }
+        setupMainMenu()
         setupStatusItem()
         bindSettings()
         registerCurrentHotKey()
@@ -140,6 +143,100 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 window.backgroundColor = self.settingsWindowBackgroundColor(for: preset)
             }
             .store(in: &cancellables)
+    }
+
+    @objc private func showCaptureFromMenu() {
+        showCapturePanel()
+    }
+
+    private func setupMainMenu() {
+        let mainMenu = NSMenu()
+
+        // Application menu
+        let appMenuItem = NSMenuItem()
+        let appMenu = NSMenu()
+        appMenu.addItem(
+            withTitle: "关于 \(BrandAssets.displayName)",
+            action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
+            keyEquivalent: ""
+        )
+        appMenu.addItem(.separator())
+        let settingsItem = NSMenuItem(
+            title: "设置…",
+            action: #selector(openSettingsFromMenu),
+            keyEquivalent: ","
+        )
+        settingsItem.target = self
+        appMenu.addItem(settingsItem)
+        appMenu.addItem(.separator())
+        appMenu.addItem(
+            withTitle: "隐藏 \(BrandAssets.displayName)",
+            action: #selector(NSApplication.hide(_:)),
+            keyEquivalent: "h"
+        )
+        let hideOthersItem = NSMenuItem(
+            title: "隐藏其他",
+            action: #selector(NSApplication.hideOtherApplications(_:)),
+            keyEquivalent: "h"
+        )
+        hideOthersItem.keyEquivalentModifierMask = [.command, .option]
+        appMenu.addItem(hideOthersItem)
+        appMenu.addItem(
+            withTitle: "全部显示",
+            action: #selector(NSApplication.unhideAllApplications(_:)),
+            keyEquivalent: ""
+        )
+        appMenu.addItem(.separator())
+        appMenu.addItem(
+            withTitle: "退出 \(BrandAssets.displayName)",
+            action: #selector(NSApplication.terminate(_:)),
+            keyEquivalent: "q"
+        )
+        appMenuItem.submenu = appMenu
+        mainMenu.addItem(appMenuItem)
+
+        // File menu
+        let fileMenuItem = NSMenuItem()
+        let fileMenu = NSMenu(title: "文件")
+        let quickCaptureItem = NSMenuItem(
+            title: "快速捕获",
+            action: #selector(showCaptureFromMenu),
+            keyEquivalent: "n"
+        )
+        quickCaptureItem.target = self
+        fileMenu.addItem(quickCaptureItem)
+        let openTimelineItem = NSMenuItem(
+            title: "打开时间链",
+            action: #selector(openMempool),
+            keyEquivalent: "o"
+        )
+        openTimelineItem.target = self
+        fileMenu.addItem(openTimelineItem)
+        fileMenu.addItem(.separator())
+        fileMenu.addItem(
+            withTitle: "关闭窗口",
+            action: #selector(NSWindow.performClose(_:)),
+            keyEquivalent: "w"
+        )
+        fileMenuItem.submenu = fileMenu
+        mainMenu.addItem(fileMenuItem)
+
+        // Edit menu (required for standard ⌘Z / ⌘X / ⌘C / ⌘V / ⌘A responder chain)
+        let editMenuItem = NSMenuItem()
+        let editMenu = NSMenu(title: "编辑")
+        editMenu.addItem(withTitle: "撤销", action: Selector(("undo:")), keyEquivalent: "z")
+        let redoItem = NSMenuItem(title: "重做", action: Selector(("redo:")), keyEquivalent: "Z")
+        redoItem.keyEquivalentModifierMask = [.command, .shift]
+        editMenu.addItem(redoItem)
+        editMenu.addItem(.separator())
+        editMenu.addItem(withTitle: "剪切", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "拷贝", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editMenuItem.submenu = editMenu
+        mainMenu.addItem(editMenuItem)
+
+        NSApp.mainMenu = mainMenu
     }
 
     private func setupStatusItem() {

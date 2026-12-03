@@ -1,27 +1,12 @@
-import SwiftUI
+import AppKit
 
 @main
-struct TraceApp: App {
-    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+enum TraceApp {
+    private static let delegate = AppDelegate()
 
-    var body: some Scene {
-        Settings {
-            EmptyView()
-        }
-        .commands {
-            CommandGroup(replacing: .newItem) {
-                Button("快速捕获") {
-                    appDelegate.showCapturePanel()
-                }
-                .keyboardShortcut("n")
-            }
-
-            CommandGroup(replacing: .appSettings) {
-                Button("设置…") {
-                    appDelegate.showSettingsWindow()
-                }
-                .keyboardShortcut(",", modifiers: .command)
-            }
-        }
+    static func main() {
+        let application = NSApplication.shared
+        application.delegate = delegate
+        application.run()
     }
 }
