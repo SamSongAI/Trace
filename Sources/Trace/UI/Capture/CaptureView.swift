@@ -12,7 +12,6 @@ struct CaptureView: View {
     var onRemoveImage: ((String) -> Void)? = nil
 
     @State private var inputFocused = false
-    @State private var isHeaderHovered = false
 
     private let panelCornerRadius: CGFloat = 16
     private let sectionPillSpacing: CGFloat = 6
@@ -110,30 +109,18 @@ struct CaptureView: View {
         HStack(alignment: .center, spacing: 4) {
             Text(BrandAssets.displayName)
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(theme.iconMuted)
+                .foregroundStyle(theme.iconMuted.opacity(0.78))
                 .lineLimit(1)
 
             Spacer()
 
-            HStack(alignment: .center, spacing: 4) {
-                HeaderIconButton(
-                    systemName: "cube",
-                    theme: theme,
-                    action: onOpenMempool
-                )
-                .help("打开时间链（⌘O）")
-                .accessibilityLabel("打开时间链")
-
-                HeaderIconButton(
-                    systemName: "gearshape",
-                    theme: theme,
-                    action: onOpenSettings
-                )
-                .help("设置（⌘,）")
-                .accessibilityLabel("打开设置")
-            }
-            .opacity(isHeaderHovered ? 1 : 0)
-            .animation(.easeInOut(duration: 0.15), value: isHeaderHovered)
+            HeaderIconButton(
+                systemName: "cube",
+                theme: theme,
+                action: onOpenMempool
+            )
+            .help("打开时间链（⌘O）")
+            .accessibilityLabel("打开时间链")
 
             HeaderIconButton(
                 systemName: viewModel.pinned ? "pin.fill" : "pin",
@@ -145,6 +132,14 @@ struct CaptureView: View {
             .help(L10n.pinPanelHelp)
             .accessibilityLabel(L10n.shortcutPinPanel)
             .accessibilityAddTraits(viewModel.pinned ? .isSelected : [])
+
+            HeaderIconButton(
+                systemName: "gearshape",
+                theme: theme,
+                action: onOpenSettings
+            )
+            .help("设置（⌘,）")
+            .accessibilityLabel("打开设置")
 
             HeaderIconButton(
                 systemName: "xmark",
@@ -159,9 +154,6 @@ struct CaptureView: View {
         .padding(.top, 8)
         .frame(height: 44)
         .contentShape(Rectangle())
-        .onHover { hovering in
-            isHeaderHovered = hovering
-        }
         .disabled(viewModel.isSending)
     }
 
@@ -285,7 +277,7 @@ private struct HeaderIconButton: View {
         if isActive {
             return theme.accentStrong
         }
-        return isHovered ? theme.textPrimary : theme.iconMuted
+        return isHovered ? theme.textPrimary : theme.iconMuted.opacity(0.68)
     }
 
     private var backgroundColor: Color {
