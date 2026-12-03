@@ -12,6 +12,7 @@ struct CaptureView: View {
     var onRemoveImage: ((String) -> Void)? = nil
 
     @State private var inputFocused = false
+    @State private var isHeaderHovered = false
 
     private let panelCornerRadius: CGFloat = 16
     private let sectionGridSpacing: CGFloat = 6
@@ -106,71 +107,61 @@ struct CaptureView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 6) {
+        HStack(alignment: .center, spacing: 4) {
             Text(BrandAssets.displayName)
-                .font(.custom("Lora", size: 13))
-                .fontWeight(.bold)
-                .foregroundStyle(theme.textPrimary)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(theme.iconMuted)
                 .lineLimit(1)
 
             Spacer()
 
-            Button(action: onOpenMempool) {
-                Image(systemName: "cube")
-                    .font(.system(size: 11, weight: .medium))
-                    .imageScale(.medium)
-                    .foregroundStyle(theme.iconMuted)
-                    .frame(width: 24, height: 24, alignment: .center)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("打开时间链（⌘O）")
-            .accessibilityLabel("打开时间链")
+            HStack(alignment: .center, spacing: 4) {
+                HeaderIconButton(
+                    systemName: "cube",
+                    theme: theme,
+                    action: onOpenMempool
+                )
+                .help("打开时间链（⌘O）")
+                .accessibilityLabel("打开时间链")
 
-            Button {
-                viewModel.pinned.toggle()
-            } label: {
-                Image(systemName: viewModel.pinned ? "pin.fill" : "pin")
-                    .font(.system(size: 11, weight: .medium))
-                    .imageScale(.medium)
-                    .foregroundStyle(viewModel.pinned ? theme.accent : theme.iconMuted)
-                    .frame(width: 24, height: 24, alignment: .center)
-                    .contentShape(Rectangle())
+                HeaderIconButton(
+                    systemName: "gearshape",
+                    theme: theme,
+                    action: onOpenSettings
+                )
+                .help("设置（⌘,）")
+                .accessibilityLabel("打开设置")
             }
-            .buttonStyle(.plain)
+            .opacity(isHeaderHovered ? 1 : 0)
+            .animation(.easeInOut(duration: 0.15), value: isHeaderHovered)
+
+            HeaderIconButton(
+                systemName: viewModel.pinned ? "pin.fill" : "pin",
+                isActive: viewModel.pinned,
+                theme: theme
+            ) {
+                viewModel.pinned.toggle()
+            }
             .help(L10n.pinPanelHelp)
             .accessibilityLabel(L10n.shortcutPinPanel)
             .accessibilityAddTraits(viewModel.pinned ? .isSelected : [])
 
-            Button(action: onOpenSettings) {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 11, weight: .medium))
-                    .imageScale(.medium)
-                    .foregroundStyle(theme.iconMuted)
-                    .frame(width: 24, height: 24, alignment: .center)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("设置（⌘,）")
-            .accessibilityLabel("打开设置")
-
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .medium))
-                    .imageScale(.medium)
-                    .foregroundStyle(theme.iconMuted)
-                    .frame(width: 24, height: 24, alignment: .center)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
+            HeaderIconButton(
+                systemName: "xmark",
+                theme: theme,
+                action: onClose
+            )
             .help("收起，保留草稿（Esc）")
             .accessibilityLabel("收起快捷捕获")
         }
         .padding(.leading, 18)
-        .padding(.trailing, 12)
+        .padding(.trailing, 11)
         .padding(.top, 8)
         .frame(height: 44)
         .contentShape(Rectangle())
+        .onHover { hovering in
+            isHeaderHovered = hovering
+        }
         .disabled(viewModel.isSending)
     }
 
@@ -278,5 +269,52 @@ struct CaptureView: View {
         if !viewModel.pastedImagePaths.contains(removedPath) {
             onRemoveImage?(removedPath)
         }
+    }
+}
+
+private struct HeaderIconButton: View {
+    let systemName: String
+    var isActive: Bool = false
+    let theme: TraceTheme.CapturePalette
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 11.5, weight: .medium))
+                .imageScale(.medium)
+                .foregroundStyle(foregroundColor)
+                .frame(width: 26, height: 26, alignment: .center)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(backgroundColor)
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            withAnimation(.easeInOut(duration: 0.12)) {
+                isHovered = hovering
+            }
+        }
+    }
+
+    private var foregroundColor: Color {
+        if isActive {
+            return theme.accentStrong
+        }
+        return isHovered ? theme.textPrimary : theme.iconMuted
+    }
+
+    private var backgroundColor: Color {
+        if isHovered {
+            return theme.textPrimary.opacity(0.08)
+        }
+        if isActive {
+            return theme.textPrimary.opacity(0.06)
+        }
+        return .clear
     }
 }
