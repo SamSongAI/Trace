@@ -3,17 +3,27 @@ import Carbon
 import SwiftUI
 
 private enum SettingsTab: String, CaseIterable, Identifiable {
-    case storage = "存储"
-    case sections = "分区"
-    case appearanceAndShortcuts = "外观与快捷键"
+    case storage
+    case sections
+    case appearanceAndShortcuts
 
     var id: String { rawValue }
+
+    func title(for lang: AppLanguage) -> String {
+        switch self {
+        case .storage:
+            return L10n.pick(lang, zh: "存储", en: "Storage")
+        case .sections:
+            return L10n.pick(lang, zh: "分区", en: "Sections")
+        case .appearanceAndShortcuts:
+            return L10n.pick(lang, zh: "外观与快捷键", en: "Appearance & Keys")
+        }
+    }
 }
 
 struct SettingsView: View {
     @ObservedObject var settings: AppSettings
     let onApplyHotKey: (KeyboardShortcut) -> Bool
-    var onOpenCapturePanel: (() -> Void)? = nil
 
     @State private var selectedTab: SettingsTab = .storage
     @State private var isRecordingHotKey = false
@@ -22,6 +32,7 @@ struct SettingsView: View {
 
     private var theme: TraceTheme.CapturePalette { settings.appTheme.capture }
     private var isDarkPreset: Bool { settings.appTheme.preset == .dark }
+    private var lang: AppLanguage { settings.appLanguage }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -38,16 +49,20 @@ struct SettingsView: View {
                         appearanceAndShortcutsTabContent
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 22)
                 .padding(.top, 10)
                 .padding(.bottom, 24)
             }
         }
-        .frame(minWidth: 480, minHeight: 500)
+        .frame(minWidth: 500, minHeight: 520)
         .background(theme.panelBackground)
         .foregroundStyle(theme.textPrimary)
         .onChange(of: selectedTab) { _ in
             if isRecordingHotKey { stopRecordingHotKey() }
+        }
+        .onChange(of: settings.appLanguage) { _ in
+            hotKeyError = nil
         }
         .onDisappear { stopRecordingHotKey() }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { _ in
@@ -81,7 +96,7 @@ struct SettingsView: View {
                             selectedTab = tab
                         }
                     } label: {
-                        Text(tab.rawValue)
+                        Text(tab.title(for: lang))
                             .font(.system(size: 12, weight: active ? .medium : .regular))
                             .foregroundStyle(active ? theme.selectedText : theme.textSecondary)
                             .padding(.horizontal, 12)
@@ -116,10 +131,16 @@ struct SettingsView: View {
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(theme.accentStrong)
                         .padding(.top, 1)
-                    Text("首次使用：先选择你的本地笔记库文件夹，配置完成后按 \(shortcutLabel) 即可随时记录。")
-                        .font(.system(size: 12))
-                        .foregroundStyle(theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(
+                        L10n.pick(
+                            lang,
+                            zh: "首次使用：先选择你的本地笔记库文件夹，配置完成后按 \(shortcutLabel) 即可随时记录。",
+                            en: "First time here: select a local folder for your notes, then press \(shortcutLabel) anytime to capture."
+                        )
+                    )
+                    .font(.system(size: 12))
+                    .foregroundStyle(theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
@@ -132,19 +153,23 @@ struct SettingsView: View {
                 )
             }
 
-            sectionCard(title: "笔记库位置") {
+            sectionCard(title: L10n.pick(lang, zh: "笔记库位置", en: "Notes Folder")) {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 8) {
                         Circle()
                             .fill(settings.hasValidVaultPath ? Color(hex: 0x2F855A) : theme.accentStrong)
                             .frame(width: 8, height: 8)
 
-                        Text(settings.hasVaultPath ? settings.vaultPath : "尚未选择文件夹")
-                            .font(.system(size: 12))
-                            .foregroundStyle(settings.hasVaultPath ? theme.textPrimary : theme.caption)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(
+                            settings.hasVaultPath
+                                ? settings.vaultPath
+                                : L10n.pick(lang, zh: "尚未选择文件夹", en: "No folder selected")
+                        )
+                        .font(.system(size: 12))
+                        .foregroundStyle(settings.hasVaultPath ? theme.textPrimary : theme.caption)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 8)
@@ -157,55 +182,51 @@ struct SettingsView: View {
 
                     HStack(spacing: 8) {
                         themedActionButton(
-                            title: settings.hasValidVaultPath ? "更换文件夹…" : "选择文件夹…",
+                            title: L10n.pick(lang, zh: "选择文件夹…", en: "Choose Folder…"),
                             systemImage: "folder",
-                            prominent: !settings.hasValidVaultPath,
+                            prominent: true,
                             action: chooseVaultFolder
                         )
 
                         if settings.hasValidVaultPath {
-                            themedActionButton(title: "在 Finder 中显示", systemImage: "arrow.up.forward.square", prominent: false, action: revealVaultInFinder)
+                            themedActionButton(
+                                title: L10n.pick(lang, zh: "在 Finder 中显示", en: "Show in Finder"),
+                                systemImage: "arrow.up.forward.square",
+                                prominent: false,
+                                action: revealVaultInFinder
+                            )
                         }
 
                         Spacer()
-
-                        if settings.hasValidVaultPath, let onOpenCapturePanel {
-                            themedActionButton(
-                                title: "开始记录",
-                                systemImage: "square.and.pencil",
-                                prominent: true,
-                                action: onOpenCapturePanel
-                            )
-                        }
                     }
 
                     if let issue = settings.vaultPathValidationIssue {
-                        Text(issue.message)
+                        Text(issue.message(for: lang))
                             .font(.system(size: 11.5))
                             .foregroundStyle(theme.accentStrong)
                     }
                 }
             }
 
-            sectionCard(title: "目录与命名规则") {
+            sectionCard(title: L10n.pick(lang, zh: "目录与命名规则", en: "Folders & File Naming")) {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(alignment: .top, spacing: 12) {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("日记目录")
+                            Text(L10n.pick(lang, zh: "日记目录", en: "Daily Notes Folder"))
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(theme.textSecondary)
                             themedTextField(placeholder: "Daily", text: $settings.dailyFolderName)
-                            Text("留空则直接写入笔记库根目录")
+                            Text(L10n.pick(lang, zh: "留空则直接写入笔记库根目录", en: "Leave empty to save in root folder"))
                                 .font(.system(size: 11))
                                 .foregroundStyle(theme.caption)
                         }
 
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("图片附件目录")
+                            Text(L10n.pick(lang, zh: "图片附件目录", en: "Attachments Folder"))
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(theme.textSecondary)
                             themedTextField(placeholder: "assets", text: $settings.imageAssetsFolderName)
-                            Text("保存在日记目录下的子目录名")
+                            Text(L10n.pick(lang, zh: "保存在日记目录下的子目录名", en: "Subfolder inside daily notes folder"))
                                 .font(.system(size: 11))
                                 .foregroundStyle(theme.caption)
                         }
@@ -215,17 +236,17 @@ struct SettingsView: View {
 
                     HStack(alignment: .center, spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("文件名格式")
+                            Text(L10n.pick(lang, zh: "文件名格式", en: "Filename Format"))
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(theme.textSecondary)
-                            Text("按本地日期自动生成每日笔记文件")
+                            Text(L10n.pick(lang, zh: "按本地日期自动生成每日笔记文件", en: "Creates one Markdown file per local date"))
                                 .font(.system(size: 11))
                                 .foregroundStyle(theme.caption)
                         }
 
                         Spacer()
 
-                        Picker("文件名格式", selection: $settings.dailyFileDateFormat) {
+                        Picker(L10n.pick(lang, zh: "文件名格式", en: "Filename Format"), selection: $settings.dailyFileDateFormat) {
                             ForEach(DailyFileDateFormat.allCases) { format in
                                 Text(format.displayTitle).tag(format)
                             }
@@ -237,7 +258,7 @@ struct SettingsView: View {
                 }
             }
 
-            sectionCard(title: "实时写入预览") {
+            sectionCard(title: L10n.pick(lang, zh: "实时写入预览", en: "Live Output Preview")) {
                 liveOutputPreview
             }
         }
@@ -257,7 +278,7 @@ struct SettingsView: View {
                 Image(systemName: folderInvalid ? "exclamationmark.triangle" : "doc.text")
                     .font(.system(size: 11))
                     .foregroundStyle(folderInvalid ? theme.accentStrong : theme.iconMuted)
-                Text(folderInvalid ? L10n.invalidTargetFolder : relativePreview)
+                Text(folderInvalid ? L10n.invalidTargetFolder(lang) : relativePreview)
                     .font(.system(size: 11.5, weight: .medium, design: .monospaced))
                     .foregroundStyle(folderInvalid ? theme.accentStrong : theme.textSecondary)
                     .lineLimit(1)
@@ -277,7 +298,7 @@ struct SettingsView: View {
                     .background(theme.chromeBackground)
                     .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
 
-                Text("记下此刻的想法…")
+                Text(L10n.capturePlaceholder(lang))
                     .font(.system(size: 12))
                     .foregroundStyle(theme.textSecondary)
             }
@@ -296,14 +317,14 @@ struct SettingsView: View {
 
     private var sectionsTabContent: some View {
         VStack(alignment: .leading, spacing: 18) {
-            sectionCard(title: "日记分区") {
+            sectionCard(title: L10n.pick(lang, zh: "日记分区", en: "Note Sections")) {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(settings.sectionTitles.indices, id: \.self) { index in
                         HStack(spacing: 8) {
                             keycapBadge("⌘\(index + 1)")
 
                             themedTextField(
-                                placeholder: NoteSection.defaultTitle(for: index),
+                                placeholder: NoteSection.defaultTitle(for: index, language: lang),
                                 text: Binding(
                                     get: {
                                         settings.sectionTitles.indices.contains(index) ? settings.sectionTitles[index] : ""
@@ -325,7 +346,7 @@ struct SettingsView: View {
                             }
                             .buttonStyle(.plain)
                             .disabled(index == 0)
-                            .help("上移")
+                            .help(L10n.pick(lang, zh: "上移", en: "Move Up"))
 
                             Button {
                                 settings.moveSection(at: index, by: 1)
@@ -337,7 +358,7 @@ struct SettingsView: View {
                             }
                             .buttonStyle(.plain)
                             .disabled(index >= settings.sectionTitles.count - 1)
-                            .help("下移")
+                            .help(L10n.pick(lang, zh: "下移", en: "Move Down"))
 
                             Button {
                                 settings.removeSection(at: index)
@@ -349,14 +370,18 @@ struct SettingsView: View {
                             }
                             .buttonStyle(.plain)
                             .disabled(!settings.canRemoveSection)
-                            .help("删除分区")
+                            .help(L10n.pick(lang, zh: "删除分区", en: "Remove Section"))
                         }
                     }
 
                     Divider().overlay(theme.border)
 
                     HStack {
-                        themedActionButton(title: "添加分区", systemImage: "plus", prominent: false) {
+                        themedActionButton(
+                            title: L10n.pick(lang, zh: "添加分区", en: "Add Section"),
+                            systemImage: "plus",
+                            prominent: false
+                        ) {
                             settings.addSection()
                         }
                         .disabled(!settings.canAddSection)
@@ -364,16 +389,22 @@ struct SettingsView: View {
 
                         Spacer(minLength: 8)
 
-                        Text("写入 ## 分区标题下，按 ⌘1–⌘9 快速切换（最多 9 个）")
-                            .font(.system(size: 11))
-                            .foregroundStyle(theme.caption)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
+                        Text(
+                            L10n.pick(
+                                lang,
+                                zh: "写入 ## 分区标题下，按 ⌘1–⌘9 快速切换（最多 9 个）",
+                                en: "Saved under ## Heading · ⌘1–⌘9 to switch (max 9)"
+                            )
+                        )
+                        .font(.system(size: 11))
+                        .foregroundStyle(theme.caption)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                     }
                 }
             }
 
-            sectionCard(title: "面板底栏预览") {
+            sectionCard(title: L10n.pick(lang, zh: "面板底栏预览", en: "Bottom Bar Preview")) {
                 sectionBarMiniaturePreview
             }
         }
@@ -420,9 +451,15 @@ struct SettingsView: View {
                     .strokeBorder(theme.border.opacity(0.75), lineWidth: 1)
             )
 
-            Text("点击上方胶囊可直接切换当前默认选中的分区")
-                .font(.system(size: 11))
-                .foregroundStyle(theme.caption)
+            Text(
+                L10n.pick(
+                    lang,
+                    zh: "点击上方胶囊可直接切换当前默认选中的分区",
+                    en: "Click a pill above to change the active default section"
+                )
+            )
+            .font(.system(size: 11))
+            .foregroundStyle(theme.caption)
         }
     }
 
@@ -430,7 +467,7 @@ struct SettingsView: View {
 
     private var appearanceAndShortcutsTabContent: some View {
         VStack(alignment: .leading, spacing: 18) {
-            sectionCard(title: "外观主题") {
+            sectionCard(title: L10n.pick(lang, zh: "外观主题", en: "Theme")) {
                 LazyVGrid(
                     columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: 3),
                     spacing: 10
@@ -441,15 +478,60 @@ struct SettingsView: View {
                 }
             }
 
-            sectionCard(title: "全局快捷键与启动") {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
+            sectionCard(title: L10n.pick(lang, zh: "通用与快捷键", en: "General & Shortcuts")) {
+                VStack(alignment: .leading, spacing: 14) {
+                    // Language Row
+                    HStack(alignment: .center, spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("全局唤起快捷键")
+                            Text(L10n.pick(lang, zh: "界面语言", en: "Language"))
                                 .font(.system(size: 13, weight: .medium))
-                            Text("在任意应用中按下即可唤起或聚焦快速捕获面板")
+                            Text(L10n.pick(lang, zh: "切换菜单与面板显示语言", en: "Display language for menus and panels"))
                                 .font(.system(size: 11))
                                 .foregroundStyle(theme.caption)
+                        }
+
+                        Spacer()
+
+                        HStack(spacing: 3) {
+                            ForEach(AppLanguage.allCases) { option in
+                                let active = settings.appLanguage == option
+                                Button {
+                                    withAnimation(.easeOut(duration: 0.14)) {
+                                        settings.appLanguage = option
+                                    }
+                                } label: {
+                                    Text(option.displayName)
+                                        .font(.system(size: 12, weight: active ? .medium : .regular))
+                                        .foregroundStyle(active ? theme.selectedText : theme.textSecondary)
+                                        .padding(.horizontal, 11)
+                                        .padding(.vertical, 5)
+                                        .background(active ? theme.selectedSurface : Color.clear)
+                                        .clipShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(3)
+                        .background(theme.textPrimary.opacity(isDarkPreset ? 0.07 : 0.045))
+                        .clipShape(Capsule())
+                    }
+
+                    Divider().overlay(theme.border.opacity(0.65))
+
+                    // Global Hotkey Row
+                    HStack(alignment: .center, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L10n.pick(lang, zh: "全局唤起快捷键", en: "Global Shortcut"))
+                                .font(.system(size: 13, weight: .medium))
+                            Text(
+                                L10n.pick(
+                                    lang,
+                                    zh: "在任意应用中按下即可唤起或聚焦快速捕获面板",
+                                    en: "Summon or focus the capture panel from any app"
+                                )
+                            )
+                            .font(.system(size: 11))
+                            .foregroundStyle(theme.caption)
                         }
                         Spacer()
                         Button {
@@ -459,19 +541,21 @@ struct SettingsView: View {
                                 startRecordingHotKey()
                             }
                         } label: {
-                            Text(isRecordingHotKey
-                                 ? "请按下组合键…"
-                                 : KeyboardShortcut(keyCode: settings.hotKeyCode, modifiers: settings.hotKeyModifiers).displayLabel)
-                                .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 7)
-                                .background(isRecordingHotKey ? theme.selectedSurface : theme.surface)
-                                .foregroundStyle(isRecordingHotKey ? theme.selectedText : theme.textPrimary)
-                                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                        .stroke(isRecordingHotKey ? theme.accentStrong : theme.border, lineWidth: 1)
-                                )
+                            Text(
+                                isRecordingHotKey
+                                    ? L10n.pick(lang, zh: "请按下组合键…", en: "Press shortcut…")
+                                    : KeyboardShortcut(keyCode: settings.hotKeyCode, modifiers: settings.hotKeyModifiers).displayLabel
+                            )
+                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .background(isRecordingHotKey ? theme.selectedSurface : theme.surface)
+                            .foregroundStyle(isRecordingHotKey ? theme.selectedText : theme.textPrimary)
+                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .stroke(isRecordingHotKey ? theme.accentStrong : theme.border, lineWidth: 1)
+                            )
                         }
                         .buttonStyle(.plain)
                     }
@@ -482,14 +566,14 @@ struct SettingsView: View {
                             .foregroundStyle(theme.accentStrong)
                     }
 
-                    Divider().overlay(theme.border)
+                    Divider().overlay(theme.border.opacity(0.65))
 
-                    Toggle("登录时自动启动", isOn: $settings.launchAtLogin)
+                    Toggle(L10n.pick(lang, zh: "登录时自动启动", en: "Launch at Login"), isOn: $settings.launchAtLogin)
                         .font(.system(size: 13))
                 }
             }
 
-            sectionCard(title: "面板内快捷键速查") {
+            sectionCard(title: L10n.pick(lang, zh: "面板内快捷键", en: "Panel Shortcuts")) {
                 shortcutCheatSheet
             }
         }
@@ -497,29 +581,36 @@ struct SettingsView: View {
 
     private var shortcutCheatSheet: some View {
         let items: [(key: String, label: String)] = [
-            ("⌘↵", "保存到今日日记"),
-            ("⌘1–⌘9", "切换写入分区"),
-            ("⌘O", "打开本地时间链视图"),
-            ("⌘P", "固定或取消固定面板"),
-            ("⌘,", "打开 Trace 设置"),
-            ("Esc", "收起面板（自动保留草稿）")
+            ("⌘↵", L10n.pick(lang, zh: "保存到今日日记", en: "Save to today's daily note")),
+            ("⌘1–⌘9", L10n.pick(lang, zh: "切换写入分区", en: "Switch target section")),
+            ("↑", L10n.pick(lang, zh: "输入框为空时回填上一条记录", en: "Recall previous entry when input is empty")),
+            ("⌘P", L10n.pick(lang, zh: "固定或取消固定面板", en: "Pin or unpin capture panel")),
+            ("⌘O", L10n.pick(lang, zh: "打开本地时间链视图", en: "Open local Timeline view")),
+            ("⌘,", L10n.pick(lang, zh: "打开设置窗口", en: "Open Settings window")),
+            ("Esc", L10n.pick(lang, zh: "收起面板（自动保留草稿）", en: "Dismiss panel (keeps draft automatically)"))
         ]
 
-        return LazyVGrid(
-            columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
-            alignment: .leading,
-            spacing: 10
-        ) {
-            ForEach(items, id: \.key) { item in
-                HStack(spacing: 8) {
-                    keycapBadge(item.key)
+        return VStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.element.key) { index, item in
+                HStack(alignment: .center, spacing: 12) {
                     Text(item.label)
-                        .font(.system(size: 12))
+                        .font(.system(size: 12.5))
                         .foregroundStyle(theme.textSecondary)
                         .lineLimit(1)
+                        .truncationMode(.tail)
+
+                    Spacer(minLength: 12)
+
+                    keycapBadge(item.key)
+                }
+                .padding(.vertical, 8)
+
+                if index < items.count - 1 {
+                    Divider().overlay(theme.border.opacity(0.45))
                 }
             }
         }
+        .padding(.vertical, -4)
     }
 
     private func themeCard(for preset: AppThemePreset) -> some View {
@@ -531,7 +622,7 @@ struct SettingsView: View {
             settings.appThemePreset = preset
         } label: {
             VStack(alignment: .leading, spacing: 10) {
-                // Miniature Capture Panel Mockup (matches unified borderless card + flow pills)
+                // Miniature Capture Panel Mockup
                 VStack(alignment: .leading, spacing: 0) {
                     HStack {
                         Text("Trace")
@@ -596,7 +687,7 @@ struct SettingsView: View {
                     Image(systemName: preset.iconName)
                         .font(.system(size: 11.5))
                         .foregroundStyle(theme.textSecondary)
-                    Text(preset.title)
+                    Text(preset.title(for: lang))
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(theme.textPrimary)
                     Spacer(minLength: 4)
@@ -607,7 +698,7 @@ struct SettingsView: View {
                     }
                 }
 
-                Text(preset.summary)
+                Text(preset.summary(for: lang))
                     .font(.system(size: 11))
                     .foregroundStyle(theme.caption)
                     .lineLimit(3)
@@ -694,14 +785,14 @@ struct SettingsView: View {
         Text(label)
             .font(.system(size: 11, weight: .semibold, design: .monospaced))
             .foregroundStyle(theme.textSecondary)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .frame(minWidth: 44)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3.5)
+            .frame(minWidth: 46)
             .background(theme.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .stroke(theme.border, lineWidth: 1)
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(theme.border.opacity(0.8), lineWidth: 1)
             )
     }
 
@@ -720,7 +811,7 @@ struct SettingsView: View {
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
         panel.canCreateDirectories = true
-        panel.prompt = "选择笔记库"
+        panel.prompt = L10n.pick(lang, zh: "选择笔记库", en: "Select Folder")
         if settings.hasValidVaultPath {
             panel.directoryURL = URL(fileURLWithPath: settings.vaultPath, isDirectory: true)
         }
@@ -747,11 +838,19 @@ struct SettingsView: View {
             }
             let candidate = KeyboardShortcut.from(event: event)
             guard candidate.modifiers & UInt32(cmdKey | optionKey | controlKey) != 0 else {
-                hotKeyError = "请至少包含 ⌘、⌥ 或 ⌃ 修饰键，不能仅使用 ⇧ 或单键。"
+                hotKeyError = L10n.pick(
+                    lang,
+                    zh: "请至少包含 ⌘、⌥ 或 ⌃ 修饰键，不能仅使用 ⇧ 或单键。",
+                    en: "Shortcut must include ⌘, ⌥, or ⌃ (cannot be a single key or ⇧ alone)."
+                )
                 return nil
             }
             guard !candidate.isReservedSectionSwitch else {
-                hotKeyError = "⌘1–⌘9 用于快速切换分区，请使用其他组合键。"
+                hotKeyError = L10n.pick(
+                    lang,
+                    zh: "⌘1–⌘9 用于快速切换分区，请使用其他组合键。",
+                    en: "⌘1–⌘9 are reserved for switching sections. Please choose another shortcut."
+                )
                 return nil
             }
             let reserved = [
@@ -760,14 +859,22 @@ struct SettingsView: View {
                 KeyboardShortcut(keyCode: UInt32(kVK_ANSI_Q), modifiers: UInt32(cmdKey))
             ]
             guard !reserved.contains(candidate) else {
-                hotKeyError = "⌘↵、⌘, 与 ⌘Q 为系统保留快捷键，请使用其他组合键。"
+                hotKeyError = L10n.pick(
+                    lang,
+                    zh: "⌘↵、⌘, 与 ⌘Q 为系统保留快捷键，请使用其他组合键。",
+                    en: "⌘↵, ⌘, and ⌘Q are reserved system shortcuts. Please choose another."
+                )
                 return nil
             }
             if onApplyHotKey(candidate) {
                 hotKeyError = nil
                 stopRecordingHotKey()
             } else {
-                hotKeyError = "这个快捷键不可用或与其他应用冲突，原快捷键已保留。"
+                hotKeyError = L10n.pick(
+                    lang,
+                    zh: "这个快捷键不可用或与其他应用冲突，原快捷键已保留。",
+                    en: "This shortcut is unavailable or conflicts with another app. Previous shortcut kept."
+                )
             }
             return nil
         }

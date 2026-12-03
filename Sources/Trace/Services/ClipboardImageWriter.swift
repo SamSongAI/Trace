@@ -15,8 +15,8 @@ enum ClipboardImageWriterError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .invalidVaultPath: return L10n.imageVaultNotConfigured
-        case .imageEncodingFailed: return L10n.imageEncodingFailed
+        case .invalidVaultPath: return L10n.imageVaultNotConfigured()
+        case .imageEncodingFailed: return L10n.imageEncodingFailed()
         }
     }
 }

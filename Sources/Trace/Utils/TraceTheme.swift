@@ -11,21 +11,29 @@ enum AppThemePreset: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     var title: String {
+        title(for: AppSettings.shared.appLanguage)
+    }
+
+    func title(for language: AppLanguage) -> String {
         switch self {
         case .light:
-            return "纯白"
+            return L10n.themeLightTitle(language)
         case .paper:
-            return "暖纸"
+            return L10n.themePaperTitle(language)
         case .dark:
-            return "炭黑"
+            return L10n.themeDarkTitle(language)
         }
     }
 
     var summary: String {
+        summary(for: AppSettings.shared.appLanguage)
+    }
+
+    func summary(for language: AppLanguage) -> String {
         switch self {
-        case .light: return L10n.themeLightSummary
-        case .paper: return L10n.themePaperSummary
-        case .dark: return L10n.themeDarkSummary
+        case .light: return L10n.themeLightSummary(language)
+        case .paper: return L10n.themePaperSummary(language)
+        case .dark: return L10n.themeDarkSummary(language)
         }
     }
 

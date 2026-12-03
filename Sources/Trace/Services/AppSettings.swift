@@ -50,6 +50,7 @@ enum SettingKeys {
     static let panelWidth = "trace.panel.width"
     static let panelHeight = "trace.panel.height"
     static let appThemePreset = "trace.appThemePreset"
+    static let appLanguage = "trace.appLanguage"
     static let draftText = "trace.draftText"
     static let sectionTitles = "trace.sectionTitles"
     static let lastUsedSectionIndex = "trace.lastUsedSectionIndex"
@@ -62,11 +63,15 @@ enum VaultPathValidationIssue: Equatable {
     case notWritable
 
     var message: String {
+        message(for: AppSettings.shared.appLanguage)
+    }
+
+    func message(for language: AppLanguage) -> String {
         switch self {
-        case .empty: return L10n.vaultEmpty
-        case .doesNotExist: return L10n.vaultNotExist
-        case .notDirectory: return L10n.vaultNotDirectory
-        case .notWritable: return L10n.vaultNotWritable
+        case .empty: return L10n.vaultEmpty(language)
+        case .doesNotExist: return L10n.vaultNotExist(language)
+        case .notDirectory: return L10n.vaultNotDirectory(language)
+        case .notWritable: return L10n.vaultNotWritable(language)
         }
     }
 }
@@ -147,6 +152,12 @@ final class AppSettings: ObservableObject {
             _lockedThemePreset = appThemePreset
             storagePathLock.unlock()
             defaults.set(appThemePreset.rawValue, forKey: SettingKeys.appThemePreset)
+        }
+    }
+
+    @Published var appLanguage: AppLanguage {
+        didSet {
+            defaults.set(appLanguage.rawValue, forKey: SettingKeys.appLanguage)
         }
     }
 
@@ -246,6 +257,14 @@ final class AppSettings: ObservableObject {
             defaults.set(AppThemePreset.defaultValue.rawValue, forKey: SettingKeys.appThemePreset)
         }
 
+        if let storedLanguageRaw = defaults.string(forKey: SettingKeys.appLanguage),
+           let storedLanguage = AppLanguage(rawValue: storedLanguageRaw) {
+            appLanguage = storedLanguage
+        } else {
+            appLanguage = .defaultValue
+            defaults.set(AppLanguage.defaultValue.rawValue, forKey: SettingKeys.appLanguage)
+        }
+
         let storedSections = defaults.stringArray(forKey: SettingKeys.sectionTitles)
         sectionTitles = Self.normalizedSectionTitles(storedSections ?? NoteSection.defaultTitles)
     }
@@ -325,7 +344,7 @@ final class AppSettings: ObservableObject {
         guard canAddSection else { return }
         let nextIndex = sectionTitles.count
         let resolvedTitle = title.map { normalizedSectionTitle($0, index: nextIndex) }
-            ?? NoteSection.defaultTitle(for: nextIndex)
+            ?? NoteSection.defaultTitle(for: nextIndex, language: appLanguage)
         sectionTitles.append(resolvedTitle)
     }
 
@@ -352,7 +371,7 @@ final class AppSettings: ObservableObject {
 
     func normalizedSectionTitle(_ raw: String, index: Int) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? NoteSection.defaultTitle(for: index) : trimmed
+        return trimmed.isEmpty ? NoteSection.defaultTitle(for: index, language: appLanguage) : trimmed
     }
 
     private static func normalizedSectionTitles(_ titles: [String]) -> [String] {

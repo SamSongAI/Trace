@@ -49,6 +49,18 @@ final class AppThemeTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: SettingKeys.appThemePreset), AppThemePreset.dark.rawValue)
     }
 
+    func testLanguageSettingPersistsAndLocalizesThemeTitles() {
+        let defaults = makeDefaults(suffix: #function)
+        let settings = AppSettings(defaults: defaults, fileManager: .default)
+
+        XCTAssertEqual(settings.appLanguage, .zhHans)
+        XCTAssertEqual(AppThemePreset.allCases.map { $0.title(for: .zhHans) }, ["纯白", "暖纸", "炭黑"])
+        XCTAssertEqual(AppThemePreset.allCases.map { $0.title(for: .en) }, ["Pure", "Paper", "Carbon"])
+
+        settings.appLanguage = .en
+        XCTAssertEqual(defaults.string(forKey: SettingKeys.appLanguage), AppLanguage.en.rawValue)
+    }
+
     private func makeDefaults(suffix: String) -> UserDefaults {
         let suiteName = "TraceTests.AppThemeTests.\(suffix)"
         guard let defaults = UserDefaults(suiteName: suiteName) else {

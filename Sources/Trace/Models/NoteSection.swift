@@ -30,8 +30,8 @@ struct NoteSection: Identifiable, Hashable {
         hasher.combine(index)
     }
 
-    static func defaultTitle(for index: Int) -> String {
-        "分区 \(index + 1)"
+    static func defaultTitle(for index: Int, language: AppLanguage = .defaultValue) -> String {
+        L10n.pick(language, zh: "分区 \(index + 1)", en: "Section \(index + 1)")
     }
 
     static func gridColumnCount(for count: Int) -> Int {

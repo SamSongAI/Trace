@@ -326,13 +326,13 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         let trimmedText = viewModel.text.trimmingCharacters(in: .whitespacesAndNewlines)
 
         guard !trimmedText.isEmpty else {
-            viewModel.showToast(L10n.emptyNotSaved)
+            viewModel.showToast(L10n.emptyNotSaved(settings.appLanguage))
             NotificationCenter.default.post(name: .traceFocusInput, object: nil)
             return
         }
 
         if let issue = settings.vaultPathValidationIssue {
-            viewModel.errorMessage = issue.message
+            viewModel.errorMessage = issue.message(for: settings.appLanguage)
             NotificationCenter.default.post(name: .traceFocusInput, object: nil)
             return
         }
@@ -349,7 +349,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             // Clear only the text that was just written. Feedback must not clear a later draft.
             viewModel.resetInput()
             if let activeSection {
-                viewModel.showToast("已保存到「\(activeSection.title)」")
+                viewModel.showToast(L10n.savedToSection(activeSection.title, settings.appLanguage))
             }
 
             viewModel.beginSendAnimation { [weak self] in
@@ -375,7 +375,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             return false
         }
         viewModel.text = previous
-        viewModel.showToast("已回填上一条记录")
+        viewModel.showToast(L10n.recalledLastEntry(settings.appLanguage))
         NotificationCenter.default.post(name: .traceFocusInput, object: nil)
         return true
     }
@@ -438,14 +438,14 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             if let lastError {
                 showError(lastError.localizedDescription)
             } else {
-                viewModel.showToast(L10n.imagePasteFailed)
+                viewModel.showToast(L10n.imagePasteFailed(settings.appLanguage))
             }
         } else {
             let count = markdowns.count
             if count == 1 {
-                viewModel.showToast(L10n.imagePastedOne)
+                viewModel.showToast(L10n.imagePastedOne(settings.appLanguage))
             } else {
-                viewModel.showToast(String(format: L10n.imagePastedMultiple, count))
+                viewModel.showToast(L10n.imagePastedMultiple(count, settings.appLanguage))
             }
         }
 

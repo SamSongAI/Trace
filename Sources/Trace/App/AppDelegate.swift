@@ -143,6 +143,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 window.backgroundColor = self.settingsWindowBackgroundColor(for: preset)
             }
             .store(in: &cancellables)
+
+        settings.$appLanguage
+            .receive(on: RunLoop.main)
+            .sink { [weak self] lang in
+                guard let self else { return }
+                self.setupMainMenu()
+                self.rebuildStatusMenu()
+                self.settingsWindowController?.window?.title = L10n.settingsWindowTitle(lang)
+            }
+            .store(in: &cancellables)
     }
 
     @objc private func showCaptureFromMenu() {
@@ -150,19 +160,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func setupMainMenu() {
+        let lang = settings.appLanguage
         let mainMenu = NSMenu()
 
         // Application menu
         let appMenuItem = NSMenuItem()
         let appMenu = NSMenu()
         appMenu.addItem(
-            withTitle: "关于 \(BrandAssets.displayName)",
+            withTitle: L10n.menuAbout(BrandAssets.displayName, lang),
             action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
             keyEquivalent: ""
         )
         appMenu.addItem(.separator())
         let settingsItem = NSMenuItem(
-            title: "设置…",
+            title: L10n.menuSettings(lang),
             action: #selector(openSettingsFromMenu),
             keyEquivalent: ","
         )
@@ -170,25 +181,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         appMenu.addItem(settingsItem)
         appMenu.addItem(.separator())
         appMenu.addItem(
-            withTitle: "隐藏 \(BrandAssets.displayName)",
+            withTitle: L10n.menuHide(BrandAssets.displayName, lang),
             action: #selector(NSApplication.hide(_:)),
             keyEquivalent: "h"
         )
         let hideOthersItem = NSMenuItem(
-            title: "隐藏其他",
+            title: L10n.menuHideOthers(lang),
             action: #selector(NSApplication.hideOtherApplications(_:)),
             keyEquivalent: "h"
         )
         hideOthersItem.keyEquivalentModifierMask = [.command, .option]
         appMenu.addItem(hideOthersItem)
         appMenu.addItem(
-            withTitle: "全部显示",
+            withTitle: L10n.menuShowAll(lang),
             action: #selector(NSApplication.unhideAllApplications(_:)),
             keyEquivalent: ""
         )
         appMenu.addItem(.separator())
         appMenu.addItem(
-            withTitle: "退出 \(BrandAssets.displayName)",
+            withTitle: L10n.menuQuit(BrandAssets.displayName, lang),
             action: #selector(NSApplication.terminate(_:)),
             keyEquivalent: "q"
         )
@@ -197,16 +208,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // File menu
         let fileMenuItem = NSMenuItem()
-        let fileMenu = NSMenu(title: "文件")
+        let fileMenu = NSMenu(title: L10n.menuFile(lang))
         let quickCaptureItem = NSMenuItem(
-            title: "快速捕获",
+            title: L10n.menuQuickCapture(lang),
             action: #selector(showCaptureFromMenu),
             keyEquivalent: "n"
         )
         quickCaptureItem.target = self
         fileMenu.addItem(quickCaptureItem)
         let openTimelineItem = NSMenuItem(
-            title: "打开时间链",
+            title: L10n.menuOpenTimeline(lang),
             action: #selector(openMempool),
             keyEquivalent: "o"
         )
@@ -214,7 +225,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         fileMenu.addItem(openTimelineItem)
         fileMenu.addItem(.separator())
         fileMenu.addItem(
-            withTitle: "关闭窗口",
+            withTitle: L10n.menuCloseWindow(lang),
             action: #selector(NSWindow.performClose(_:)),
             keyEquivalent: "w"
         )
@@ -223,16 +234,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Edit menu (required for standard ⌘Z / ⌘X / ⌘C / ⌘V / ⌘A responder chain)
         let editMenuItem = NSMenuItem()
-        let editMenu = NSMenu(title: "编辑")
-        editMenu.addItem(withTitle: "撤销", action: Selector(("undo:")), keyEquivalent: "z")
-        let redoItem = NSMenuItem(title: "重做", action: Selector(("redo:")), keyEquivalent: "Z")
+        let editMenu = NSMenu(title: L10n.menuEdit(lang))
+        editMenu.addItem(withTitle: L10n.menuUndo(lang), action: Selector(("undo:")), keyEquivalent: "z")
+        let redoItem = NSMenuItem(title: L10n.menuRedo(lang), action: Selector(("redo:")), keyEquivalent: "Z")
         redoItem.keyEquivalentModifierMask = [.command, .shift]
         editMenu.addItem(redoItem)
         editMenu.addItem(.separator())
-        editMenu.addItem(withTitle: "剪切", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        editMenu.addItem(withTitle: "拷贝", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        editMenu.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        editMenu.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editMenu.addItem(withTitle: L10n.menuCut(lang), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: L10n.menuCopy(lang), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: L10n.menuPaste(lang), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: L10n.menuSelectAll(lang), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         editMenuItem.submenu = editMenu
         mainMenu.addItem(editMenuItem)
 
@@ -249,16 +260,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             button.title = ""
         }
 
+        rebuildStatusMenu()
+    }
+
+    private func rebuildStatusMenu() {
+        guard let item = statusItem else { return }
+        let lang = settings.appLanguage
         let menu = NSMenu()
         let captureItem = NSMenuItem(title: captureMenuTitle(), action: #selector(toggleCapturePanel), keyEquivalent: "")
         self.captureMenuItem = captureItem
         menu.addItem(captureItem)
-        menu.addItem(NSMenuItem(title: "打开今日日记", action: #selector(openTodayNote), keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: "打开时间链", action: #selector(openMempool), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: L10n.menuOpenTodayNote(lang), action: #selector(openTodayNote), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: L10n.menuOpenTimeline(lang), action: #selector(openMempool), keyEquivalent: ""))
         menu.addItem(NSMenuItem.separator())
-        menu.addItem(NSMenuItem(title: "设置…", action: #selector(openSettingsFromMenu), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: L10n.menuSettings(lang), action: #selector(openSettingsFromMenu), keyEquivalent: ""))
         menu.addItem(NSMenuItem.separator())
-        menu.addItem(NSMenuItem(title: "退出 \(BrandAssets.displayName)", action: #selector(quitApplication), keyEquivalent: "q"))
+        menu.addItem(NSMenuItem(title: L10n.menuQuit(BrandAssets.displayName, lang), action: #selector(quitApplication), keyEquivalent: "q"))
 
         menu.items.forEach { $0.target = self }
         item.menu = menu
@@ -292,18 +309,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func openSettingsWindow() {
         panelController.hide(restoreFocus: false)
         if settingsWindowController == nil {
-            let rootView = SettingsView(
-                settings: settings,
-                onApplyHotKey: { [weak self] shortcut in
-                    self?.applyCaptureShortcut(shortcut) ?? false
-                },
-                onOpenCapturePanel: { [weak self] in
-                    self?.settingsWindowController?.close()
-                    self?.showCapturePanel()
-                }
-            )
+            let rootView = SettingsView(settings: settings) { [weak self] shortcut in
+                self?.applyCaptureShortcut(shortcut) ?? false
+            }
             let window = NSWindow(contentViewController: NSHostingController(rootView: rootView))
-            window.title = "Trace 设置"
+            window.title = L10n.settingsWindowTitle(settings.appLanguage)
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
@@ -347,7 +357,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func captureMenuTitle() -> String {
         let shortcut = KeyboardShortcut(keyCode: settings.hotKeyCode, modifiers: settings.hotKeyModifiers)
-        return "快速捕获  (\(shortcut.displayLabel))"
+        return L10n.menuQuickCaptureWithShortcut(shortcut.displayLabel, settings.appLanguage)
     }
 
     private func updateCaptureMenuItemTitle() {
@@ -355,11 +365,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func presentMempoolErrorAlert(message: String) {
+        let lang = settings.appLanguage
         let alert = NSAlert()
-        alert.messageText = "无法打开本地时间链"
+        alert.messageText = L10n.cannotOpenTimeline(lang)
         alert.informativeText = message
         alert.alertStyle = .warning
-        alert.addButton(withTitle: "好")
+        alert.addButton(withTitle: L10n.ok(lang))
         NSApp.activate(ignoringOtherApps: true)
         alert.runModal()
     }
@@ -370,13 +381,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
+            let lang = self.settings.appLanguage
 
             let alert = NSAlert()
-            alert.messageText = L10n.hotkeyRegistrationFailed
-            alert.informativeText = L10n.hotkeyConflictMessage
+            alert.messageText = L10n.hotkeyRegistrationFailed(lang)
+            alert.informativeText = L10n.hotkeyConflictMessage(lang)
             alert.alertStyle = .warning
-            alert.addButton(withTitle: L10n.openSettings)
-            alert.addButton(withTitle: L10n.later)
+            alert.addButton(withTitle: L10n.openSettings(lang))
+            alert.addButton(withTitle: L10n.later(lang))
 
             NSApp.activate(ignoringOtherApps: true)
             let response = alert.runModal()

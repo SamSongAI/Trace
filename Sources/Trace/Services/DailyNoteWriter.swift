@@ -13,9 +13,9 @@ enum DailyNoteWriterError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .invalidVaultPath: return L10n.vaultNotConfigured
-        case .invalidTargetFolderPath: return L10n.invalidTargetFolder
-        case .unclosedCodeFence: return "文档末尾的代码块尚未关闭，请先在 Markdown 文件中补全后再保存。"
+        case .invalidVaultPath: return L10n.vaultNotConfigured()
+        case .invalidTargetFolderPath: return L10n.invalidTargetFolder()
+        case .unclosedCodeFence: return L10n.unclosedCodeFence()
         }
     }
 }

@@ -17,6 +17,7 @@ struct CaptureView: View {
     private let sectionPillSpacing: CGFloat = 6
 
     private var theme: TraceTheme.CapturePalette { settings.appTheme.capture }
+    private var lang: AppLanguage { settings.appLanguage }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -24,7 +25,7 @@ struct CaptureView: View {
             CaptureTextEditor(
                 text: $viewModel.text,
                 isFocused: $inputFocused,
-                placeholder: "记下此刻的想法…",
+                placeholder: L10n.capturePlaceholder(lang),
                 theme: settings.appTheme.editor,
                 onPasteImages: onPasteImages
             )
@@ -42,7 +43,7 @@ struct CaptureView: View {
                         .foregroundStyle(theme.textSecondary)
                     Spacer(minLength: 8)
                     if !settings.hasValidVaultPath {
-                        Button("打开设置", action: onOpenSettings)
+                        Button(L10n.openSettings(lang), action: onOpenSettings)
                     }
                 }
                 .padding(.horizontal, 18)
@@ -119,8 +120,8 @@ struct CaptureView: View {
                 theme: theme,
                 action: onOpenMempool
             )
-            .help("打开时间链（⌘O）")
-            .accessibilityLabel("打开时间链")
+            .help(L10n.openTimelineHelp(lang))
+            .accessibilityLabel(L10n.openTimelineLabel(lang))
 
             HeaderIconButton(
                 systemName: viewModel.pinned ? "pin.fill" : "pin",
@@ -129,8 +130,8 @@ struct CaptureView: View {
             ) {
                 viewModel.pinned.toggle()
             }
-            .help(L10n.pinPanelHelp)
-            .accessibilityLabel(L10n.shortcutPinPanel)
+            .help(L10n.pinPanelHelp(lang))
+            .accessibilityLabel(L10n.shortcutPinPanel(lang))
             .accessibilityAddTraits(viewModel.pinned ? .isSelected : [])
 
             HeaderIconButton(
@@ -138,16 +139,16 @@ struct CaptureView: View {
                 theme: theme,
                 action: onOpenSettings
             )
-            .help("设置（⌘,）")
-            .accessibilityLabel("打开设置")
+            .help(L10n.settingsHelp(lang))
+            .accessibilityLabel(L10n.openSettings(lang))
 
             HeaderIconButton(
                 systemName: "xmark",
                 theme: theme,
                 action: onClose
             )
-            .help("收起，保留草稿（Esc）")
-            .accessibilityLabel("收起快捷捕获")
+            .help(L10n.closeCaptureHelp(lang))
+            .accessibilityLabel(L10n.closeCaptureLabel(lang))
         }
         .padding(.leading, 18)
         .padding(.trailing, 11)
@@ -180,7 +181,7 @@ struct CaptureView: View {
                     inputFocused = true
                 }
                 .help("\(settings.title(for: section))（\(section.shortcutLabel)）")
-                .accessibilityLabel("切换到分区 \(settings.title(for: section))")
+                .accessibilityLabel(L10n.switchToSectionLabel(settings.title(for: section), lang))
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
