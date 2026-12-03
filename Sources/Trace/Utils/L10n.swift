@@ -40,8 +40,7 @@ enum L10n {
 
     // MARK: - Theme Descriptions
 
-    static let themeLightSummary = "清爽灰白底色配鸢尾紫点缀，明亮通透。"
-    static let themeDarkSummary = "纯粹深色底板与柔和浅字，安静不刺眼，适合夜间记录。"
+    static let themeLightSummary = "通透纯白底板配深灰墨色，清爽现代、干净克制。"
     static let themePaperSummary = "温润米白纸感配墨黑字色，像随手写在便签纸上。"
-    static let themeDuneSummary = "暖燕麦底色配陶土橙强调，柔和温润，富有纸张肌理感。"
+    static let themeDarkSummary = "柔和深炭灰底配暖白字色，夜间记录安静不刺眼。"
 }

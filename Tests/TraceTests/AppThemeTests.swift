@@ -21,12 +21,12 @@ final class AppThemeTests: XCTestCase {
         }
     }
 
-    func testFreshInstallDefaultsToDarkAndPersistsValue() {
+    func testFreshInstallDefaultsToPaperAndPersistsValue() {
         let defaults = makeDefaults(suffix: #function)
         let settings = AppSettings(defaults: defaults, fileManager: .default)
 
-        XCTAssertEqual(settings.appThemePreset, .dark)
-        XCTAssertEqual(defaults.string(forKey: SettingKeys.appThemePreset), AppThemePreset.dark.rawValue)
+        XCTAssertEqual(settings.appThemePreset, .paper)
+        XCTAssertEqual(defaults.string(forKey: SettingKeys.appThemePreset), AppThemePreset.paper.rawValue)
     }
 
     func testUnknownStoredThemeFallsBackToDefaultValue() {
@@ -43,10 +43,10 @@ final class AppThemeTests: XCTestCase {
         let defaults = makeDefaults(suffix: #function)
         let settings = AppSettings(defaults: defaults, fileManager: .default)
 
-        settings.appThemePreset = .dune
+        settings.appThemePreset = .dark
 
-        XCTAssertEqual(settings.appThemePreset, .dune)
-        XCTAssertEqual(defaults.string(forKey: SettingKeys.appThemePreset), AppThemePreset.dune.rawValue)
+        XCTAssertEqual(settings.appThemePreset, .dark)
+        XCTAssertEqual(defaults.string(forKey: SettingKeys.appThemePreset), AppThemePreset.dark.rawValue)
     }
 
     private func makeDefaults(suffix: String) -> UserDefaults {

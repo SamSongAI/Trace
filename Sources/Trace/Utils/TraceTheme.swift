@@ -3,33 +3,29 @@ import SwiftUI
 
 enum AppThemePreset: String, CaseIterable, Identifiable {
     case light
-    case dark
     case paper
-    case dune
+    case dark
 
-    static let defaultValue: AppThemePreset = .dark
+    static let defaultValue: AppThemePreset = .paper
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .light:
-            return "Light"
-        case .dark:
-            return "Dark"
+            return "纯白"
         case .paper:
-            return "Paper"
-        case .dune:
-            return "Dune"
+            return "暖纸"
+        case .dark:
+            return "炭黑"
         }
     }
 
     var summary: String {
         switch self {
         case .light: return L10n.themeLightSummary
-        case .dark: return L10n.themeDarkSummary
         case .paper: return L10n.themePaperSummary
-        case .dune: return L10n.themeDuneSummary
+        case .dark: return L10n.themeDarkSummary
         }
     }
 
@@ -37,12 +33,10 @@ enum AppThemePreset: String, CaseIterable, Identifiable {
         switch self {
         case .light:
             return "sun.max"
-        case .dark:
-            return "moon.stars"
         case .paper:
             return "doc.text"
-        case .dune:
-            return "sun.haze"
+        case .dark:
+            return "moon.stars"
         }
     }
 
@@ -77,46 +71,23 @@ struct TraceTheme {
             return TraceTheme(
                 preset: preset,
                 capture: CapturePalette(
-                    panelBackground: Color(hex: 0xF4F3F8),
-                    chromeBackground: Color(hex: 0xF8F7FC),
+                    panelBackground: Color(hex: 0xFFFFFF),
+                    chromeBackground: Color(hex: 0xF7F8FA),
                     surface: Color(hex: 0xFFFFFF),
-                    border: Color(hex: 0xD9D3E8),
-                    textPrimary: Color(hex: 0x1D1A26),
-                    textSecondary: Color(hex: 0x5C546E),
-                    caption: Color(hex: 0x877E99),
-                    iconMuted: Color(hex: 0x6F6684),
-                    accent: Color(hex: 0xA079FF),
-                    accentStrong: Color(hex: 0x6C31E3),
-                    selectedSurface: Color(hex: 0x6C31E3),
+                    border: Color(hex: 0xE5E7EB),
+                    textPrimary: Color(hex: 0x18181B),
+                    textSecondary: Color(hex: 0x52525B),
+                    caption: Color(hex: 0x8E8E93),
+                    iconMuted: Color(hex: 0x71717A),
+                    accent: Color(hex: 0x27272A),
+                    accentStrong: Color(hex: 0x18181B),
+                    selectedSurface: Color(hex: 0x1F2328),
                     selectedText: .white
                 ),
                 editor: makeEditorTheme(
-                    text: 0x1F2328,
-                    placeholder: 0xA79FBC,
-                    insertion: 0x1F2328
-                )
-            )
-        case .dark:
-            return TraceTheme(
-                preset: preset,
-                capture: CapturePalette(
-                    panelBackground: Color(hex: 0x101010),
-                    chromeBackground: Color(hex: 0x141414),
-                    surface: Color(hex: 0x1B1B1B),
-                    border: Color(hex: 0x343434),
-                    textPrimary: Color(hex: 0xF5F5F5),
-                    textSecondary: Color(hex: 0xDFDFDF),
-                    caption: Color(hex: 0xA8A8A8),
-                    iconMuted: Color(hex: 0xC8C8C8),
-                    accent: Color(hex: 0xF5F5F5),
-                    accentStrong: Color(hex: 0xFFFFFF),
-                    selectedSurface: Color(hex: 0xF5F5F5),
-                    selectedText: Color(hex: 0x101010)
-                ),
-                editor: makeEditorTheme(
-                    text: 0xF5F5F5,
-                    placeholder: 0xB0B0B0,
-                    insertion: 0xFFFFFF
+                    text: 0x18181B,
+                    placeholder: 0xA1A1AA,
+                    insertion: 0x18181B
                 )
             )
         case .paper:
@@ -142,27 +113,27 @@ struct TraceTheme {
                     insertion: 0x191919
                 )
             )
-        case .dune:
+        case .dark:
             return TraceTheme(
                 preset: preset,
                 capture: CapturePalette(
-                    panelBackground: Color(hex: 0xF0EEE6),
-                    chromeBackground: Color(hex: 0xF5F2EA),
-                    surface: Color(hex: 0xFFFBF3),
-                    border: Color(hex: 0xDED6C8),
-                    textPrimary: Color(hex: 0x2F2D29),
-                    textSecondary: Color(hex: 0x5D5952),
-                    caption: Color(hex: 0x87837B),
-                    iconMuted: Color(hex: 0x706C65),
-                    accent: Color(hex: 0xD97757),
-                    accentStrong: Color(hex: 0xB85F3F),
-                    selectedSurface: Color(hex: 0xB85F3F),
-                    selectedText: .white
+                    panelBackground: Color(hex: 0x1C1C1E),
+                    chromeBackground: Color(hex: 0x232326),
+                    surface: Color(hex: 0x2A2A2E),
+                    border: Color(hex: 0x38383D),
+                    textPrimary: Color(hex: 0xF2F2F5),
+                    textSecondary: Color(hex: 0xC7C7CC),
+                    caption: Color(hex: 0x8E8E93),
+                    iconMuted: Color(hex: 0x98989F),
+                    accent: Color(hex: 0xE5E5EA),
+                    accentStrong: Color(hex: 0xF2F2F5),
+                    selectedSurface: Color(hex: 0xEDEDEF),
+                    selectedText: Color(hex: 0x18181A)
                 ),
                 editor: makeEditorTheme(
-                    text: 0x2F2D29,
-                    placeholder: 0xA6A197,
-                    insertion: 0xD97757
+                    text: 0xF2F2F5,
+                    placeholder: 0xB4B4BA,
+                    insertion: 0xF2F2F5
                 )
             )
         }

@@ -431,7 +431,10 @@ struct SettingsView: View {
     private var appearanceAndShortcutsTabContent: some View {
         VStack(alignment: .leading, spacing: 18) {
             sectionCard(title: "外观主题") {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                LazyVGrid(
+                    columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: 3),
+                    spacing: 10
+                ) {
                     ForEach(AppThemePreset.allCases) { preset in
                         themeCard(for: preset)
                     }
@@ -550,15 +553,15 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         RoundedRectangle(cornerRadius: 2)
                             .fill(palette.textPrimary.opacity(0.65))
-                            .frame(width: 78, height: 4)
+                            .frame(width: 64, height: 3.5)
                         RoundedRectangle(cornerRadius: 2)
                             .fill(palette.caption.opacity(0.42))
-                            .frame(width: 48, height: 4)
+                            .frame(width: 40, height: 3.5)
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 9)
                     .padding(.vertical, 4)
-                    .frame(height: 30, alignment: .topLeading)
+                    .frame(height: 28, alignment: .topLeading)
 
                     HStack(spacing: 4) {
                         Text("Note")
@@ -568,16 +571,14 @@ struct SettingsView: View {
                             .padding(.vertical, 2)
                             .background(Capsule().fill(palette.selectedSurface))
 
-                        ForEach(["Memo", "Task"], id: \.self) { label in
-                            Text(label)
-                                .font(.system(size: 6.5))
-                                .foregroundStyle(palette.textSecondary.opacity(presetIsDark ? 0.72 : 0.82))
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(
-                                    Capsule().fill(palette.textPrimary.opacity(presetIsDark ? 0.08 : 0.05))
-                                )
-                        }
+                        Text("Memo")
+                            .font(.system(size: 6.5))
+                            .foregroundStyle(palette.textSecondary.opacity(presetIsDark ? 0.72 : 0.82))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(
+                                Capsule().fill(palette.textPrimary.opacity(presetIsDark ? 0.08 : 0.05))
+                            )
 
                         Spacer()
                     }
@@ -588,17 +589,17 @@ struct SettingsView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(palette.border.opacity(0.8), lineWidth: 1)
+                        .strokeBorder(palette.border.opacity(0.85), lineWidth: 1)
                 )
 
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     Image(systemName: preset.iconName)
                         .font(.system(size: 11.5))
                         .foregroundStyle(theme.textSecondary)
                     Text(preset.title)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(theme.textPrimary)
-                    Spacer()
+                    Spacer(minLength: 4)
                     if isSelected {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 13))
@@ -609,11 +610,13 @@ struct SettingsView: View {
                 Text(preset.summary)
                     .font(.system(size: 11))
                     .foregroundStyle(theme.caption)
-                    .lineLimit(2)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
                     .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, minHeight: 30, alignment: .topLeading)
             }
             .padding(11)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(theme.surface)
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(
