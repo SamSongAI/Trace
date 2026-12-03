@@ -15,7 +15,7 @@ struct CaptureView: View {
     @State private var isHeaderHovered = false
 
     private let panelCornerRadius: CGFloat = 16
-    private let sectionGridSpacing: CGFloat = 6
+    private let sectionPillSpacing: CGFloat = 6
 
     private var theme: TraceTheme.CapturePalette { settings.appTheme.capture }
 
@@ -167,51 +167,31 @@ struct CaptureView: View {
 
     private var sectionBar: some View {
         sectionButtons
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 18)
+            .padding(.top, 6)
             .padding(.bottom, 14)
             .disabled(viewModel.isSending)
     }
 
     private var sectionButtons: some View {
-        LazyVGrid(columns: sectionGridColumns, spacing: sectionGridSpacing) {
+        SectionFlowLayout(horizontalSpacing: sectionPillSpacing, verticalSpacing: sectionPillSpacing) {
             ForEach(settings.sections) { section in
                 let isSelected = viewModel.selectedSection == section
-                Button {
+                SectionPillButton(
+                    title: settings.title(for: section),
+                    isSelected: isSelected,
+                    theme: theme,
+                    isDarkPreset: settings.appTheme.preset == .dark
+                ) {
                     viewModel.selectedSection = section
                     inputFocused = true
-                } label: {
-                    Text(settings.title(for: section))
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
-                        .foregroundStyle(isSelected ? theme.selectedText : theme.textSecondary)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 7)
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: 32)
-                        .background(isSelected ? theme.selectedSurface : theme.surface)
-                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .stroke(isSelected ? theme.selectedSurface : theme.border, lineWidth: 1)
-                        )
                 }
-                .buttonStyle(.plain)
                 .help("\(settings.title(for: section))（\(section.shortcutLabel)）")
                 .accessibilityLabel("切换到分区 \(settings.title(for: section))")
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-    }
-
-    private var sectionGridColumns: [GridItem] {
-        let columnCount = NoteSection.gridColumnCount(for: settings.sections.count)
-        return Array(
-            repeating: GridItem(.flexible(), spacing: sectionGridSpacing, alignment: .top),
-            count: columnCount
-        )
     }
 
     private var thumbnailStrip: some View {
@@ -316,5 +296,139 @@ private struct HeaderIconButton: View {
             return theme.textPrimary.opacity(0.06)
         }
         return .clear
+    }
+}
+
+private struct SectionPillButton: View {
+    let title: String
+    let isSelected: Bool
+    let theme: TraceTheme.CapturePalette
+    let isDarkPreset: Bool
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .font(.system(size: 12, weight: isSelected ? .medium : .regular))
+                .foregroundStyle(foregroundColor)
+                .padding(.horizontal, 11)
+                .padding(.vertical, 5)
+                .frame(minWidth: 32, minHeight: 26)
+                .background(Capsule().fill(backgroundColor))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .animation(.easeOut(duration: 0.14), value: isSelected)
+        .onHover { hovering in
+            withAnimation(.easeInOut(duration: 0.12)) {
+                isHovered = hovering
+            }
+        }
+    }
+
+    private var foregroundColor: Color {
+        if isSelected {
+            return theme.selectedText
+        }
+        if isHovered {
+            return theme.textPrimary
+        }
+        return theme.textSecondary.opacity(isDarkPreset ? 0.72 : 0.82)
+    }
+
+    private var backgroundColor: Color {
+        if isSelected {
+            return theme.selectedSurface
+        }
+        if isHovered {
+            return theme.textPrimary.opacity(isDarkPreset ? 0.12 : 0.085)
+        }
+        return theme.textPrimary.opacity(isDarkPreset ? 0.07 : 0.045)
+    }
+}
+
+private struct SectionFlowLayout: Layout {
+    var horizontalSpacing: CGFloat = 6
+    var verticalSpacing: CGFloat = 6
+
+    private struct RowElement {
+        let subview: LayoutSubview
+        let size: CGSize
+    }
+
+    private struct Row {
+        var elements: [RowElement] = []
+        var width: CGFloat = 0
+        var height: CGFloat = 0
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        let rows = computeRows(maxWidth: maxWidth, subviews: subviews)
+        guard !rows.isEmpty else { return .zero }
+
+        let totalHeight = rows.enumerated().reduce(CGFloat(0)) { partial, item in
+            let (index, row) = item
+            return partial + row.height + (index > 0 ? verticalSpacing : 0)
+        }
+        let widestRow = rows.map(\.width).max() ?? 0
+        return CGSize(width: proposal.width ?? widestRow, height: totalHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let rows = computeRows(maxWidth: bounds.width, subviews: subviews)
+        var y = bounds.minY
+
+        for row in rows {
+            var x = bounds.minX
+            for element in row.elements {
+                element.subview.place(
+                    at: CGPoint(x: x, y: y + (row.height - element.size.height) / 2),
+                    anchor: .topLeading,
+                    proposal: ProposedViewSize(width: element.size.width, height: element.size.height)
+                )
+                x += element.size.width + horizontalSpacing
+            }
+            y += row.height + verticalSpacing
+        }
+    }
+
+    private func computeRows(maxWidth: CGFloat, subviews: Subviews) -> [Row] {
+        var rows: [Row] = []
+        var currentRow = Row()
+
+        for subview in subviews {
+            let ideal = subview.sizeThatFits(.unspecified)
+            let clampedWidth = maxWidth.isFinite ? min(ideal.width, max(0, maxWidth)) : ideal.width
+            let size = ideal.width > clampedWidth
+                ? subview.sizeThatFits(ProposedViewSize(width: clampedWidth, height: nil))
+                : ideal
+
+            let nextWidth = currentRow.elements.isEmpty
+                ? size.width
+                : currentRow.width + horizontalSpacing + size.width
+
+            if !currentRow.elements.isEmpty, nextWidth > maxWidth {
+                rows.append(currentRow)
+                currentRow = Row(
+                    elements: [RowElement(subview: subview, size: size)],
+                    width: size.width,
+                    height: size.height
+                )
+            } else {
+                currentRow.elements.append(RowElement(subview: subview, size: size))
+                currentRow.width = nextWidth
+                currentRow.height = max(currentRow.height, size.height)
+            }
+        }
+
+        if !currentRow.elements.isEmpty {
+            rows.append(currentRow)
+        }
+        return rows
     }
 }
