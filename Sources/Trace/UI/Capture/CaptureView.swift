@@ -13,6 +13,7 @@ struct CaptureView: View {
 
     @State private var inputFocused = false
 
+    private let panelCornerRadius: CGFloat = 16
     private let sectionGridSpacing: CGFloat = 6
 
     private var theme: TraceTheme.CapturePalette { settings.appTheme.capture }
@@ -20,7 +21,6 @@ struct CaptureView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            Divider().overlay(theme.border)
             CaptureTextEditor(
                 text: $viewModel.text,
                 isFocused: $inputFocused,
@@ -45,7 +45,7 @@ struct CaptureView: View {
                         Button("打开设置", action: onOpenSettings)
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 18)
                 .padding(.bottom, 8)
             }
 
@@ -53,7 +53,6 @@ struct CaptureView: View {
         }
         .frame(minWidth: 360, minHeight: 240)
         .background(theme.panelBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(alignment: .center) {
             if let message = viewModel.toastMessage, viewModel.previewImagePath == nil {
                 Text(message)
@@ -94,6 +93,12 @@ struct CaptureView: View {
                 }
                 .transition(.opacity)
             }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: panelCornerRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: panelCornerRadius, style: .continuous)
+                .strokeBorder(theme.border.opacity(0.8), lineWidth: 1)
+                .allowsHitTesting(false)
         }
         .onAppear { inputFocused = true }
         .onChange(of: viewModel.text) { viewModel.syncThumbnailsWithText($0) }
@@ -161,22 +166,20 @@ struct CaptureView: View {
             .help("收起，保留草稿（Esc）")
             .accessibilityLabel("收起快捷捕获")
         }
-        .padding(.horizontal, 12)
-        .frame(height: 40)
-        .background(theme.chromeBackground)
+        .padding(.leading, 18)
+        .padding(.trailing, 12)
+        .padding(.top, 8)
+        .frame(height: 44)
+        .contentShape(Rectangle())
         .disabled(viewModel.isSending)
     }
 
     private var sectionBar: some View {
-        VStack(spacing: 0) {
-            Divider().overlay(theme.border)
-
-            sectionButtons
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(theme.chromeBackground)
-        }
-        .disabled(viewModel.isSending)
+        sectionButtons
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 14)
+            .disabled(viewModel.isSending)
     }
 
     private var sectionButtons: some View {
@@ -256,12 +259,10 @@ struct CaptureView: View {
                     }
                 }
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 18)
             .padding(.vertical, 6)
         }
         .frame(height: 60)
-        .background(theme.surface.opacity(0.4))
-        .overlay(Divider().overlay(theme.border), alignment: .top)
     }
 
     private func removeThumbnail(at index: Int) {

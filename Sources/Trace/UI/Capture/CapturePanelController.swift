@@ -102,7 +102,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         }
     }
 
-    private func buildPanel() -> CapturePanel {
+    func buildPanel() -> CapturePanel {
         let initialFrame = NSRect(x: 0, y: 0, width: 440, height: 520)
         let panel = CapturePanel(
             contentRect: initialFrame,
@@ -113,6 +113,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
 
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
         panel.isMovableByWindowBackground = true
         panel.isFloatingPanel = true
         panel.contentMinSize = minimumPanelSize
@@ -140,7 +143,10 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             }
         )
 
-        panel.contentView = NSHostingView(rootView: rootView)
+        let hostingView = NSHostingView(rootView: rootView)
+        hostingView.wantsLayer = true
+        hostingView.layer?.backgroundColor = NSColor.clear.cgColor
+        panel.contentView = hostingView
         setupLocalKeyMonitor()
 
         return panel
@@ -544,6 +550,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
 
     func windowDidEndLiveResize(_ notification: Notification) {
         guard let panel else { return }
+        panel.invalidateShadow()
         settings.savePanelFrame(panel.frame)
     }
 }

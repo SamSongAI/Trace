@@ -15,6 +15,21 @@ final class CapturePanelControllerTests: XCTestCase {
         XCTAssertFalse(styleMask.contains(.nonactivatingPanel))
     }
 
+    func testBuiltPanelUsesTransparentBackingForRoundedCorners() throws {
+        let suiteName = "TraceTests.CapturePanelControllerTests.\(#function)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = AppSettings(defaults: defaults)
+        let writer = DailyNoteWriter(settings: settings)
+        let controller = CapturePanelController(settings: settings, writer: writer)
+        let panel = controller.buildPanel()
+
+        XCTAssertFalse(panel.isOpaque)
+        XCTAssertEqual(panel.backgroundColor, .clear)
+        XCTAssertTrue(panel.hasShadow)
+    }
+
     func testDefaultPanelCollectionBehaviorSupportsCurrentFullScreenSpace() {
         let behavior = CapturePanelController.defaultPanelCollectionBehavior
 
